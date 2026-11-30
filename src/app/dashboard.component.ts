@@ -2,11 +2,13 @@ import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
-import { CypressCatalog, HubApi } from './hub-api';
+import { finalize, interval } from 'rxjs';
+import { CypressCatalog, errorMessage, HubApi } from './hub-api';
+import { ExecutionListComponent } from './workspace/execution-list.component';
+import { Workspace } from './workspace/workspace.models';
 
 @Component({
-  imports: [MatButtonModule, RouterLink],
+  imports: [ExecutionListComponent, MatButtonModule, RouterLink],
   template: `
     <section class="page-heading">
       <div>
@@ -44,10 +46,14 @@ import { CypressCatalog, HubApi } from './hub-api';
         <h2>Últimas execuções</h2>
         <a mat-stroked-button routerLink="/execucoes">Ver execuções</a>
       </div>
-      <div class="inner-empty">
-        <h3>Aguardando integração com o Cypress.</h3>
-        <p>O histórico será preenchido a partir dos resultados do worker.</p>
-      </div>
+      @if (executionError()) {
+        <p class="notice error-notice" role="alert">{{ executionError() }}</p>
+      }
+      @if (executionWorkspace(); as workspace) {
+        <hub-execution-list [workspace]="workspace" [limit]="5" />
+      } @else if (catalogLoading() || executionsLoading()) {
+        <p class="inner-empty" role="status">Carregando execuções…</p>
+      }
     </section>
     <div class="mt-4">
       <button mat-stroked-button type="button" (click)="refresh()"
@@ -62,9 +68,13 @@ export class DashboardComponent {
   readonly health = signal<'checking' | 'ok' | 'error'>('checking');
   readonly catalogLoading = signal(true);
   readonly catalog = signal<CypressCatalog | null>(null);
+  readonly executionWorkspace = signal<Workspace | null>(null);
+  readonly executionsLoading = signal(false);
+  readonly executionError = signal('');
 
   constructor() {
     this.refresh();
+    interval(5_000).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refreshExecutions());
   }
 
   refresh(): void {
@@ -78,8 +88,31 @@ export class DashboardComponent {
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.catalogLoading.set(false)),
     ).subscribe({
-      next: (catalog) => this.catalog.set(catalog),
-      error: () => this.catalog.set(null),
+      next: (catalog) => {
+        this.catalog.set(catalog);
+        this.refreshExecutions();
+      },
+      error: (error: unknown) => {
+        this.catalog.set(null);
+        this.executionError.set(errorMessage(error, 'Falha ao carregar o projeto para consultar as execuções.'));
+      },
+    });
+  }
+
+  private refreshExecutions(): void {
+    const projectId = this.catalog()?.project.id;
+    if (!projectId || this.executionsLoading()) return;
+
+    this.executionsLoading.set(true);
+    this.api.workspace(projectId).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.executionsLoading.set(false)),
+    ).subscribe({
+      next: (workspace) => {
+        this.executionWorkspace.set(workspace);
+        this.executionError.set('');
+      },
+      error: (error: unknown) => this.executionError.set(errorMessage(error, 'Falha ao consultar as execuções.')),
     });
   }
 }

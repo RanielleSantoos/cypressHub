@@ -14,7 +14,20 @@ export interface TestCase {
 }
 
 export type Recurrence = 'ONCE' | 'DAILY' | 'WEEKLY';
+export type ScheduleRunStatus = 'PENDING' | 'RUNNING' | 'PASSED' | 'FAILED';
+export type ReportDeliveryStatus = 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED';
+
+export interface RunSummary {
+  passed: number;
+  failed: number;
+  notRun: number;
+  failures?: { name: string; message: string }[];
+  notRunTests?: string[];
+}
 export type ScheduleBrowser = 'CHROME' | 'EDGE' | 'FIREFOX' | 'ELECTRON';
+export const scheduleBrowserNames: Record<ScheduleBrowser, string> = {
+  CHROME: 'Google Chrome', EDGE: 'Microsoft Edge', FIREFOX: 'Mozilla Firefox', ELECTRON: 'Electron',
+};
 export type ReportDestination = 'EMAIL' | 'JIRA' | 'CONFLUENCE';
 
 interface SchedulePreferences {
@@ -26,6 +39,7 @@ export interface CreateSchedule extends SchedulePreferences {
   startAt: string;
   recurrence: Recurrence;
   screenIds: string[];
+  reportJiraUrl?: string;
 }
 
 export interface Schedule extends SchedulePreferences {
@@ -35,6 +49,16 @@ export interface Schedule extends SchedulePreferences {
   screenId: string | null;
   screenIds: string[];
   testId: string | null;
+  runStatus?: ScheduleRunStatus | null;
+  runEnvironment?: string | null;
+  runStartedAt?: string | null;
+  runFinishedAt?: string | null;
+  runError?: string | null;
+  runSummary?: RunSummary | null;
+  reportEmailStatus?: ReportDeliveryStatus | null;
+  reportEmailError?: string | null;
+  reportPublishStatus?: ReportDeliveryStatus | null;
+  reportPublishError?: string | null;
 }
 
 export interface Workspace {

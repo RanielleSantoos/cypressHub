@@ -59,6 +59,22 @@ body { margin: 0; min-width: 280px; }
   --mat-dialog-subhead-color: var(--ink);
   --mat-dialog-supporting-text-color: var(--ink);
 }
+.schedule-removal-dialog {
+  --mat-dialog-container-color: var(--surface);
+  --mat-dialog-subhead-color: var(--ink);
+  --mat-dialog-subhead-font: var(--hub-font);
+  --mat-dialog-subhead-size: 17px;
+  --mat-dialog-subhead-weight: 700;
+  --mat-dialog-supporting-text-color: var(--muted);
+  --mat-dialog-supporting-text-font: var(--hub-font);
+  --mat-button-text-label-text-font: var(--hub-font);
+  --mat-button-filled-label-text-font: var(--hub-font);
+}
+.schedule-removal-dialog .danger-action {
+  --mat-button-filled-container-color: var(--error-soft);
+  --mat-button-filled-label-text-color: var(--error);
+  --mat-button-filled-state-layer-color: var(--error);
+}
 a, button { -webkit-tap-highlight-color: transparent; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline: 2px solid var(--focus);
@@ -170,6 +186,23 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .record > div:first-child { min-width: 0; }
 .record h3 { font-size: 15px; }
 .record p, .screen-card p, .inner-empty p { color: var(--muted); margin-top: 3px; font-size: 14px; }
+.schedule-panels { display: grid; gap: 16px; min-width: 0; }
+.execution-row { display: block; }
+.execution-details summary { cursor: pointer; }
+.execution-heading { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-inline-start: 4px; max-width: 100%; }
+.execution-heading time { color: var(--muted); font-size: 13px; }
+.execution-details h4 { margin-block-start: 12px; font-size: 14px; font-weight: 650; }
+.execution-totals { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.execution-totals > span { padding: 3px 8px; border-radius: 8px; background: var(--subtle); font-size: 13px; }
+.execution-cases { list-style: disc; padding-inline-start: 20px; font-size: 14px; }
+.execution-status {
+  display: inline-flex; border-radius: 30px; padding: 3px 9px;
+  color: var(--muted); background: var(--subtle); font-size: 12px; font-weight: 650;
+}
+.execution-status[data-status="RUNNING"] { color: var(--accent-text); background: var(--accent-soft); }
+.execution-status[data-status="PASSED"] { color: var(--success); background: var(--success-soft); }
+.execution-status[data-status="FAILED"] { color: var(--error); background: var(--error-soft); }
+.execution-row .execution-error { color: var(--error); }
 .danger-action { --mat-sys-primary: var(--error); }
 .inner-empty { padding: 29px 14px; text-align: center; color: var(--muted); }
 .inner-empty h2, .inner-empty h3 { color: var(--ink); }

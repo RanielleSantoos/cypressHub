@@ -1,31 +1,36 @@
-import { DatePipe } from '@angular/common';
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { Component, computed, DestroyRef, inject, signal, TemplateRef, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { finalize, Observable, Subscription } from 'rxjs';
+import { finalize, interval, Observable, Subscription } from 'rxjs';
 import { errorMessage, HubApi } from '../hub-api';
 import { matchRequirements, Requirement } from './document-matching';
+import { ExecutionListComponent } from './execution-list.component';
 import { groupScreenMenus, groupScreens } from './screen-groups';
-import { Recurrence, ReportDestination, Schedule, ScheduleBrowser, Workspace } from './workspace.models';
+import { Recurrence, ReportDestination, Schedule, ScheduleBrowser, scheduleBrowserNames, Workspace } from './workspace.models';
 
-type Section = 'agenda' | 'documentacao' | 'telas';
+type Section = 'agenda' | 'documentacao' | 'execucoes' | 'telas';
 
 const descriptions: Record<Section, string> = {
   agenda: 'Planeje as próximas execuções do projeto.',
   documentacao: 'Relacione requisitos a telas e cenários cadastrados.',
+  execucoes: 'Acompanhe o andamento e os resultados dos testes do projeto.',
   telas: 'Mapeie as telas da aplicação e encontre os testes relacionados.',
 };
 
 @Component({
-  imports: [DatePipe, FormsModule, MatButtonModule, RouterLink],
+  imports: [DatePipe, ExecutionListComponent, FormsModule, MatButtonModule, MatDialogModule, NgTemplateOutlet, RouterLink],
   templateUrl: './workspace.component.html',
 })
 export class WorkspaceComponent {
   private readonly api = inject(HubApi);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
+  private readonly dialog = inject(MatDialog);
+  private readonly removeScheduleDialog = viewChild.required<TemplateRef<{ $implicit: Schedule }>>('removeScheduleDialog');
   private workspaceRequest?: Subscription;
 
   readonly section = this.route.snapshot.data['section'] as Section;
@@ -41,6 +46,7 @@ export class WorkspaceComponent {
   readonly saving = signal(false);
   readonly actionError = signal('');
   readonly success = signal('');
+  readonly executionRefreshFailed = signal(false);
   readonly analyzedText = signal<string | null>(null);
   readonly screenModuleFilter = signal<string | null>(null);
   readonly screenView = signal<'grade' | 'lista'>('grade');
@@ -76,9 +82,7 @@ export class WorkspaceComponent {
   });
 
   readonly recurrenceNames: Record<Recurrence, string> = { ONCE: 'Uma vez', DAILY: 'Diária', WEEKLY: 'Semanal' };
-  readonly browserNames: Record<ScheduleBrowser, string> = {
-    CHROME: 'Google Chrome', EDGE: 'Microsoft Edge', FIREFOX: 'Mozilla Firefox', ELECTRON: 'Electron',
-  };
+  readonly browserNames = scheduleBrowserNames;
   readonly browsers: ScheduleBrowser[] = ['CHROME', 'EDGE', 'FIREFOX', 'ELECTRON'];
   readonly destinationNames: Record<ReportDestination, string> = {
     EMAIL: 'E-mail', JIRA: 'Anexo no Jira', CONFLUENCE: 'Confluence',
@@ -86,16 +90,17 @@ export class WorkspaceComponent {
   readonly destinations: ReportDestination[] = ['EMAIL', 'JIRA', 'CONFLUENCE'];
   readonly selectedDestinations = signal<ReportDestination[]>([]);
 
-  formOpen = false;
-  name = '';
-  screenRoute = '';
   scheduleDate = '';
+  reportJiraUrl = '';
   scheduleRecurrence: Recurrence = 'ONCE';
   scheduleBrowser: ScheduleBrowser = 'CHROME';
   documentText = '';
 
   constructor() {
     this.loadProject();
+    if (this.section === 'agenda' || this.section === 'execucoes') {
+      interval(5_000).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refresh(true));
+    }
   }
 
   loadProject(): void {
@@ -114,27 +119,33 @@ export class WorkspaceComponent {
     });
   }
 
-  refresh(): void {
+  refresh(background = false): void {
     const projectId = this.projectId();
     if (!projectId) return;
-    this.workspaceRequest?.unsubscribe();
-    this.loading.set(true);
-    this.loadError.set('');
+    if (background) {
+      if (!this.workspace() || this.saving() || (this.workspaceRequest && !this.workspaceRequest.closed)) return;
+    } else {
+      this.workspaceRequest?.unsubscribe();
+      this.loading.set(true);
+      this.loadError.set('');
+    }
+
     this.workspaceRequest = this.api.workspace(projectId).pipe(
       takeUntilDestroyed(this.destroyRef),
-      finalize(() => this.loading.set(false)),
+      finalize(() => {
+        if (!background) this.loading.set(false);
+      }),
     ).subscribe({
-      next: (workspace) => this.workspace.set(workspace),
-      error: (error: unknown) => this.loadError.set(errorMessage(error, 'Falha ao carregar o espaço do projeto.')),
+      next: (workspace) => {
+        this.workspace.set(workspace);
+        this.executionRefreshFailed.set(false);
+        this.loadError.set('');
+      },
+      error: (error: unknown) => {
+        if (background) this.executionRefreshFailed.set(true);
+        else this.loadError.set(errorMessage(error, 'Falha ao carregar o espaço do projeto.'));
+      },
     });
-  }
-
-  openForm(): void {
-    this.actionError.set('');
-    this.success.set('');
-    this.name = '';
-    this.screenRoute = '';
-    this.formOpen = true;
   }
 
   createTest(requirement: Requirement): void {
@@ -142,13 +153,6 @@ export class WorkspaceComponent {
     const screenId = requirement.screen?.id;
     if (!name || this.saving()) return;
     this.mutate(this.api.createTest(this.projectId(), { name, screenId }), 'Teste cadastrado.');
-  }
-
-  createScreen(): void {
-    const name = this.name.trim();
-    const route = this.screenRoute.trim();
-    if (!name || !route || this.saving()) return;
-    this.mutate(this.api.createScreen(this.projectId(), { name, route }), 'Tela cadastrada.');
   }
 
   createSchedule(): void {
@@ -162,12 +166,18 @@ export class WorkspaceComponent {
     const schedule = {
       startAt: date.toISOString(), recurrence: this.scheduleRecurrence, screenIds,
       browser: this.scheduleBrowser, reportDestinations: this.selectedDestinations(),
+      ...(this.needsJiraLink() && { reportJiraUrl: this.reportJiraUrl.trim() }),
     };
     this.mutate(this.api.createSchedule(this.projectId(), schedule), 'Agendamento registrado.', () => {
       this.scheduleDate = '';
+      this.reportJiraUrl = '';
       this.scheduleScreenIds.set([]);
       this.selectedDestinations.set([]);
     });
+  }
+
+  needsJiraLink(): boolean {
+    return this.scheduleRecurrence === 'ONCE' && this.selectedDestinations().some((destination) => destination !== 'EMAIL');
   }
 
   toggleDestination(destination: ReportDestination, selected: boolean): void {
@@ -210,9 +220,20 @@ export class WorkspaceComponent {
       .sort((first, second) => first.localeCompare(second, 'pt-BR')).join(', ');
   }
 
-  removeSchedule(id: string): void {
-    if (this.saving() || !window.confirm('Remover este agendamento?')) return;
-    this.mutate(this.api.removeSchedule(this.projectId(), id), 'Agendamento removido.');
+  removeSchedule(schedule: Schedule): void {
+    const projectId = this.projectId();
+    if (!projectId || this.saving()) return;
+
+    this.dialog.open<{ $implicit: Schedule }, Schedule, boolean>(this.removeScheduleDialog(), {
+      data: schedule,
+      role: 'alertdialog',
+      panelClass: 'schedule-removal-dialog',
+      ariaDescribedBy: 'remove-schedule-description',
+    }).afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((confirmed) => {
+      if (confirmed === true && !this.saving() && projectId === this.projectId()) {
+        this.mutate(this.api.removeSchedule(projectId, schedule.id), 'Agendamento removido.');
+      }
+    });
   }
 
   analyze(): void {
@@ -230,7 +251,6 @@ export class WorkspaceComponent {
       finalize(() => this.saving.set(false)),
     ).subscribe({
       next: () => {
-        this.formOpen = false;
         afterSave?.();
         this.success.set(message);
         this.refresh();

@@ -12,16 +12,6 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
       </div>
     </section>
     @switch (area) {
-      @case ('execucoes') {
-        <section class="panel">
-          <h2>Histórico de execuções</h2>
-          <div class="inner-empty">
-            <h3>Worker Cypress pendente</h3>
-            <p>As execuções do worker serão exibidas aqui. Consulte os arquivos gerados pelo Cypress em Relatórios.</p>
-            <a mat-stroked-button routerLink="/relatorios">Ver Relatórios</a>
-          </div>
-        </section>
-      }
       @case ('configuracoes') {
         <section class="panel">
           <h2>Ambiente do Hub</h2>

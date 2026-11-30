@@ -15,6 +15,7 @@ const routes: Routes = [
   { path: 'testes', title: 'Casos de teste | Cypress Hub', loadComponent: () => import('./app/workspace/test-cases.component').then((module) => module.TestCasesComponent) },
   ...[
     ['agendamentos', 'Agendamentos'],
+    ['execucoes', 'Execuções'],
     ['documentacao', 'Documentação'],
     ['telas', 'Telas'],
   ].map(([path, title]) => ({
@@ -31,7 +32,6 @@ const routes: Routes = [
     data: { title },
     loadComponent: operationsPage,
   })),
-  { path: 'execucoes', title: 'Execuções | Cypress Hub', data: { title: 'Execuções' }, loadComponent: operationsPage },
   { path: 'relatorios', title: 'Relatórios | Cypress Hub', loadComponent: reportsPage },
   { path: '**', redirectTo: '' },
 ];

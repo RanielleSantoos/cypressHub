@@ -1,0 +1,63 @@
+<ul class="record-list">
+  @for (execution of executions(); track execution.id) {
+    <li class="record execution-row">
+      <details class="execution-details">
+        <summary>
+          <span class="execution-heading">
+            <strong>{{ executionTitle(execution) }}</strong>
+            <span class="execution-status" [attr.data-status]="execution.runStatus" aria-live="polite">
+              {{ executionStatusNames[execution.runStatus] }}
+            </span>
+            <time [attr.datetime]="execution.runStartedAt ?? execution.startAt">{{ (execution.runStartedAt ?? execution.startAt) | date:'dd/MM/yyyy HH:mm' }}</time>
+            @if (execution.runSummary; as summary) {
+              <span class="execution-totals" aria-label="Resultado dos testes">
+                <span>Passaram <strong>{{ summary.passed }}</strong></span>
+                <span>Falharam <strong>{{ summary.failed }}</strong></span>
+                <span>Não executados <strong>{{ summary.notRun }}</strong></span>
+              </span>
+            }
+          </span>
+        </summary>
+        <p>{{ browserNames[execution.browser] || browserNames.CHROME }}
+          @if (execution.runEnvironment; as environment) { · {{ environment.toUpperCase() }} }
+        </p>
+        <p>Agendado para <time [attr.datetime]="execution.startAt">{{ execution.startAt | date:'dd/MM/yyyy HH:mm' }}</time></p>
+        @if (execution.runStartedAt; as startedAt) {
+          <p>Início <time [attr.datetime]="startedAt">{{ startedAt | date:'dd/MM/yyyy HH:mm:ss' }}</time></p>
+        }
+        @if (execution.runFinishedAt; as finishedAt) {
+          <p>Fim <time [attr.datetime]="finishedAt">{{ finishedAt | date:'dd/MM/yyyy HH:mm:ss' }}</time></p>
+        }
+        @if (execution.runSummary; as summary) {
+          @if (summary.failures?.length) {
+            <h4>Cenários que falharam</h4>
+            <ul class="execution-cases">
+              @for (failure of summary.failures; track $index) {
+                <li><strong>{{ failure.name }}</strong><p class="execution-error">{{ failure.message }}</p></li>
+              }
+            </ul>
+          }
+          @if (summary.notRunTests?.length) {
+            <h4>Cenários não executados</h4>
+            <ul class="execution-cases">
+              @for (test of summary.notRunTests; track $index) { <li>{{ test }}</li> }
+            </ul>
+          }
+          @if (!summary.failures?.length && execution.runError; as error) { <p class="execution-error">{{ error }}</p> }
+        } @else if (execution.runError; as error) {
+          <p class="execution-error">{{ error }}</p>
+        }
+        @if (execution.reportEmailStatus; as emailStatus) {
+          <p>E-mail · {{ deliveryStatusNames[emailStatus] }}</p>
+          @if (execution.reportEmailError; as error) { <p class="execution-error">{{ error }}</p> }
+        }
+        @if (execution.reportPublishStatus; as publishStatus) {
+          <p>Jira / Confluence · {{ deliveryStatusNames[publishStatus] }}</p>
+          @if (execution.reportPublishError; as error) { <p class="execution-error">{{ error }}</p> }
+        }
+      </details>
+    </li>
+  } @empty {
+    <li class="inner-empty"><p>Nenhuma execução local registrada.</p></li>
+  }
+</ul>
