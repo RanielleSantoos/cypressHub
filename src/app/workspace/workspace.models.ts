@@ -14,14 +14,21 @@ export interface TestCase {
 }
 
 export type Recurrence = 'ONCE' | 'DAILY' | 'WEEKLY';
+export type ScheduleBrowser = 'CHROME' | 'EDGE' | 'FIREFOX' | 'ELECTRON';
+export type ReportDestination = 'EMAIL' | 'JIRA' | 'CONFLUENCE';
 
-export interface CreateSchedule {
+interface SchedulePreferences {
+  browser: ScheduleBrowser;
+  reportDestinations: ReportDestination[];
+}
+
+export interface CreateSchedule extends SchedulePreferences {
   startAt: string;
   recurrence: Recurrence;
   screenIds: string[];
 }
 
-export interface Schedule {
+export interface Schedule extends SchedulePreferences {
   id: string;
   startAt: string;
   recurrence: Recurrence;

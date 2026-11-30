@@ -8,7 +8,7 @@ import { finalize, Observable, Subscription } from 'rxjs';
 import { errorMessage, HubApi } from '../hub-api';
 import { matchRequirements, Requirement } from './document-matching';
 import { groupScreenMenus, groupScreens } from './screen-groups';
-import { Recurrence, Schedule, Workspace } from './workspace.models';
+import { Recurrence, ReportDestination, Schedule, ScheduleBrowser, Workspace } from './workspace.models';
 
 type Section = 'agenda' | 'documentacao' | 'telas';
 
@@ -76,12 +76,22 @@ export class WorkspaceComponent {
   });
 
   readonly recurrenceNames: Record<Recurrence, string> = { ONCE: 'Uma vez', DAILY: 'Diária', WEEKLY: 'Semanal' };
+  readonly browserNames: Record<ScheduleBrowser, string> = {
+    CHROME: 'Google Chrome', EDGE: 'Microsoft Edge', FIREFOX: 'Mozilla Firefox', ELECTRON: 'Electron',
+  };
+  readonly browsers: ScheduleBrowser[] = ['CHROME', 'EDGE', 'FIREFOX', 'ELECTRON'];
+  readonly destinationNames: Record<ReportDestination, string> = {
+    EMAIL: 'E-mail', JIRA: 'Anexo no Jira', CONFLUENCE: 'Confluence',
+  };
+  readonly destinations: ReportDestination[] = ['EMAIL', 'JIRA', 'CONFLUENCE'];
+  readonly selectedDestinations = signal<ReportDestination[]>([]);
 
   formOpen = false;
   name = '';
   screenRoute = '';
   scheduleDate = '';
   scheduleRecurrence: Recurrence = 'ONCE';
+  scheduleBrowser: ScheduleBrowser = 'CHROME';
   documentText = '';
 
   constructor() {
@@ -149,11 +159,25 @@ export class WorkspaceComponent {
       this.actionError.set('Informe uma data e hora futuras.');
       return;
     }
-    const schedule = { startAt: date.toISOString(), recurrence: this.scheduleRecurrence, screenIds };
+    const schedule = {
+      startAt: date.toISOString(), recurrence: this.scheduleRecurrence, screenIds,
+      browser: this.scheduleBrowser, reportDestinations: this.selectedDestinations(),
+    };
     this.mutate(this.api.createSchedule(this.projectId(), schedule), 'Agendamento registrado.', () => {
       this.scheduleDate = '';
       this.scheduleScreenIds.set([]);
+      this.selectedDestinations.set([]);
     });
+  }
+
+  toggleDestination(destination: ReportDestination, selected: boolean): void {
+    this.selectedDestinations.update((current) => this.destinations.filter((option) =>
+      option === destination ? selected : current.includes(option)));
+  }
+
+  scheduleDestinations(schedule: Schedule): string {
+    return (schedule.reportDestinations ?? []).map((destination) => this.destinationNames[destination]).join(', ')
+      || 'Sem envio';
   }
 
   selectScheduleModule(id: string | null): void {

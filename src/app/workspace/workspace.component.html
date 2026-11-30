@@ -82,6 +82,26 @@
                 <option value="WEEKLY">Semanal</option>
               </select>
             </label>
+            <label class="field">
+              <span>Navegador</span>
+              <select name="browser" [(ngModel)]="scheduleBrowser" [disabled]="saving()">
+                @for (browser of browsers; track browser) {
+                  <option [ngValue]="browser">{{ browserNames[browser] }}</option>
+                }
+              </select>
+            </label>
+            <fieldset class="screen-choices">
+              <legend>Destinos do relatório</legend>
+              <p class="muted">Marque os destinos desejados. Deixe em branco para não enviar.</p>
+              @for (destination of destinations; track destination) {
+                <label class="screen-choice">
+                  <input #destinationChoice type="checkbox" [value]="destination"
+                    [checked]="selectedDestinations().includes(destination)" [disabled]="saving()"
+                    (change)="toggleDestination(destination, destinationChoice.checked)">
+                  <span>{{ destinationNames[destination] }}</span>
+                </label>
+              }
+            </fieldset>
             <button mat-flat-button type="submit" [disabled]="saving() || loading() || !scheduleDate || !scheduleScreenIds().length">{{ saving() ? 'Salvando…' : 'Registrar agendamento' }}</button>
           </form>
         </section>
@@ -94,6 +114,7 @@
                   <h3>{{ scheduleLabel(schedule) }}</h3>
                   @if (scheduleScreens(schedule); as screens) { <p>{{ screens }}</p> }
                   <p><time [attr.datetime]="schedule.startAt">{{ schedule.startAt | date:'dd/MM/yyyy HH:mm' }}</time> · {{ recurrenceNames[schedule.recurrence] }}</p>
+                  <p>{{ browserNames[schedule.browser] || browserNames.CHROME }} · {{ scheduleDestinations(schedule) }}</p>
                 </div>
                 <button mat-button type="button" class="danger-action" [disabled]="saving() || loading()"
                   (click)="removeSchedule(schedule.id)" [attr.aria-label]="'Remover agendamento de ' + scheduleLabel(schedule)">Remover</button>

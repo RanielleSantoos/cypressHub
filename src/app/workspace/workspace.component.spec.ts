@@ -53,21 +53,53 @@ describe('Exploração de telas e agendamentos', () => {
     component.selectScheduleModule('folder:modETMS');
     component.scheduleMenu.set('Relatorios');
     fixture.detectChanges();
-    expect(view.querySelectorAll('.screen-choice input')).toHaveLength(1);
-    expect(view.querySelector('.screen-choice')?.textContent).toContain('Cargas');
-    view.querySelector<HTMLInputElement>('.screen-choice input')!.click();
+    expect(view.querySelectorAll('.screen-choice-list input')).toHaveLength(1);
+    expect(view.querySelector('.screen-choice-list .screen-choice')?.textContent).toContain('Cargas');
+    view.querySelector<HTMLInputElement>('.screen-choice-list input')!.click();
 
     component.scheduleMenu.set('Cadastros');
     fixture.detectChanges();
-    expect(view.querySelector('.screen-choice')?.textContent).toContain('Rotas');
-    view.querySelector<HTMLInputElement>('.screen-choice input')!.click();
+    expect(view.querySelector('.screen-choice-list .screen-choice')?.textContent).toContain('Rotas');
+    view.querySelector<HTMLInputElement>('.screen-choice-list input')!.click();
     component.scheduleDate = new Date(Date.now() + 3600000).toISOString();
     component.createSchedule();
 
     const request = http.expectOne({ method: 'POST', url: workspaceUrl + '/schedules' });
     expect(request.request.body.screenIds).toEqual(['loads', 'routes']);
+    expect(request.request.body.browser).toBe('CHROME');
+    expect(request.request.body.reportDestinations).toEqual([]);
     request.flush({});
     http.expectOne(workspaceUrl).flush({ screens, tests: [], schedules: [] });
+    http.verify();
+  });
+
+  it('envia apenas os destinos marcados e mostra as preferências devolvidas pela API', async () => {
+    const { fixture, http } = setup('agenda');
+    const view: HTMLElement = fixture.nativeElement;
+    const component = fixture.componentInstance;
+    component.selectScheduleModule('folder:modETMS');
+    component.toggleScheduleScreen('loads', true);
+    component.scheduleDate = new Date(Date.now() + 3600000).toISOString();
+    await fixture.whenStable();
+
+    const browser = view.querySelector<HTMLSelectElement>('select[name="browser"]')!;
+    browser.selectedIndex = 1;
+    browser.dispatchEvent(new Event('change'));
+    for (const destination of ['EMAIL', 'JIRA', 'CONFLUENCE', 'CONFLUENCE']) {
+      view.querySelector<HTMLInputElement>(`input[value="${destination}"]`)!.click();
+      fixture.detectChanges();
+    }
+    component.createSchedule();
+
+    const request = http.expectOne({ method: 'POST', url: workspaceUrl + '/schedules' });
+    expect(request.request.body.browser).toBe('EDGE');
+    expect(request.request.body.reportDestinations).toEqual(['EMAIL', 'JIRA']);
+    const saved = { ...request.request.body, id: 'schedule', screenId: null, testId: null };
+    request.flush(saved);
+    http.expectOne(workspaceUrl).flush({ screens, tests: [], schedules: [saved] });
+    fixture.detectChanges();
+    expect(view.querySelector('.record-list')?.textContent).toContain('Microsoft Edge · E-mail, Anexo no Jira');
+    expect(view.querySelector<HTMLInputElement>('input[value="EMAIL"]')?.checked).toBe(false);
     http.verify();
   });
 });
