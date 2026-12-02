@@ -4,11 +4,11 @@ import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { finalize, interval } from 'rxjs';
 import { CypressCatalog, errorMessage, HubApi } from './hub-api';
-import { RunHistoryComponent } from './workspace/run-history.component';
+import { RunDurationComponent } from './workspace/run-duration.component';
 import { Workspace } from './workspace/workspace.models';
 
 @Component({
-  imports: [RunHistoryComponent, MatButtonModule, RouterLink],
+  imports: [RunDurationComponent, MatButtonModule, RouterLink],
   template: `
     <section class="page-heading workflow-heading">
       <div>
@@ -45,16 +45,19 @@ import { Workspace } from './workspace/workspace.models';
       </section>
     </div>
 
-    <section class="panel recent-projects">
+    <section class="panel dashboard-duration" aria-labelledby="run-duration-title">
       <div class="panel-heading">
-        <h2>Histórico de execuções</h2>
+        <div>
+          <h2 id="run-duration-title">Duração das execuções</h2>
+          <p class="muted">Tempo total de cada uma das últimas 10 execuções do Cypress.</p>
+        </div>
         <a mat-stroked-button routerLink="/execucoes">Ver execuções</a>
       </div>
       @if (executionError()) {
         <p class="notice error-notice" role="alert">{{ executionError() }}</p>
       }
       @if (executionWorkspace(); as workspace) {
-        <hub-run-history [workspace]="workspace" />
+        <hub-run-duration [workspace]="workspace" />
       } @else if (catalogLoading() || executionsLoading()) {
         <p class="inner-empty" role="status">Carregando execuções…</p>
       }

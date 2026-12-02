@@ -82,7 +82,7 @@
           <form class="stacked-form" #scheduleForm="ngForm" (ngSubmit)="scheduleForm.valid && createSchedule()">
             <section class="schedule-section" aria-labelledby="schedule-scope-title">
               <h3 id="schedule-scope-title">Escopo dos testes</h3>
-              <div class="form-grid">
+              <div class="form-grid schedule-scope-fields">
                 <label class="field">
                   <span>Módulo <span class="required-mark" aria-hidden="true">*</span></span>
                   <select name="module" required [disabled]="saving()" [ngModel]="scheduleModuleId()"
@@ -151,7 +151,7 @@
                   </select>
                 </label>
               </div>
-              <p class="field-note">Selecione Uma vez para executar o Cypress. As opções diária e semanal registram o planejamento.</p>
+              <p class="field-note">A frequência Uma vez entra na fila quando o executor Cypress está configurado. As opções diária e semanal registram o planejamento.</p>
             </section>
 
             <section class="schedule-section" aria-labelledby="schedule-report-title">
@@ -214,29 +214,43 @@
         </section>
         <div class="schedule-panels">
           <section class="panel workspace-panel" aria-labelledby="registered-schedules-title">
-            <h2 id="registered-schedules-title">Agendamentos atuais <span class="record-count">{{ currentSchedules().length }}</span></h2>
-            <ul class="record-list">
-              @for (schedule of currentSchedules(); track schedule.id) {
+            @let showPrevious = schedulePeriod() === 'previous';
+            <div class="panel-heading">
+              <h2 id="registered-schedules-title">Agendamentos registrados <span class="record-count">{{ visibleSchedules().length }}</span></h2>
+              <div class="view-switch schedule-period" role="group" aria-label="Período dos agendamentos">
+                <button type="button" [attr.aria-pressed]="!showPrevious" (click)="schedulePeriod.set('upcoming')">Atuais e futuros</button>
+                <button type="button" [attr.aria-pressed]="showPrevious" (click)="schedulePeriod.set('previous')">Anteriores</button>
+              </div>
+            </div>
+            <ul class="record-list schedule-records">
+              @for (schedule of visibleSchedules(); track schedule.id) {
                 <li class="record schedule-record">
                   <div>
-                    <h3>{{ scheduleLabel(schedule) }}</h3>
+                    <div class="schedule-record-heading">
+                      <h3>{{ scheduleLabel(schedule) }}</h3>
+                      <span class="execution-status" [attr.data-status]="schedule.runStatus">{{ scheduleStatusLabel(schedule) }}</span>
+                    </div>
                     @if (scheduleScreens(schedule); as screens) { <p>{{ screens }}</p> }
                     <p><time [attr.datetime]="schedule.startAt">{{ schedule.startAt | date:'dd/MM/yyyy HH:mm' }}</time> · {{ recurrenceNames[schedule.recurrence] }}</p>
                     <p>{{ browserNames[schedule.browser] || browserNames.CHROME }} · {{ scheduleDestinations(schedule) }}</p>
-                    <div class="schedule-task-links">
-                      @if (schedule.reportJiraUrl; as url) {
-                        <a class="inline-link" [href]="url" target="_blank" rel="noopener noreferrer">Dev · {{ url.split('/')[4] }}</a>
-                      }
-                      @if (schedule.reportQaJiraUrl; as url) {
-                        <a class="inline-link" [href]="url" target="_blank" rel="noopener noreferrer">QA · {{ url.split('/')[4] }}</a>
-                      }
-                    </div>
+                    @if (schedule.reportJiraUrl || schedule.reportQaJiraUrl) {
+                      <div class="schedule-task-links">
+                        @if (schedule.reportJiraUrl; as url) {
+                          <a class="inline-link" [href]="url" target="_blank" rel="noopener noreferrer">Dev · {{ url.split('/')[4] }}</a>
+                        }
+                        @if (schedule.reportQaJiraUrl; as url) {
+                          <a class="inline-link" [href]="url" target="_blank" rel="noopener noreferrer">QA · {{ url.split('/')[4] }}</a>
+                        }
+                      </div>
+                    }
                   </div>
-                  <button mat-button type="button" class="danger-action" [disabled]="saving() || loading()"
-                    aria-haspopup="dialog" (click)="removeSchedule(schedule)" [attr.aria-label]="'Remover agendamento de ' + scheduleLabel(schedule)">Remover</button>
+                  @if (!schedule.runStatus || schedule.runStatus === 'PENDING') {
+                    <button mat-button type="button" class="danger-action" [disabled]="saving() || loading()"
+                      aria-haspopup="dialog" (click)="removeSchedule(schedule)" [attr.aria-label]="'Remover agendamento de ' + scheduleLabel(schedule)">Remover</button>
+                  }
                 </li>
               } @empty {
-                <li class="inner-empty">Nenhum agendamento atual.</li>
+                <li class="inner-empty collection-empty">{{ showPrevious ? 'Nenhum agendamento anterior.' : 'Nenhum agendamento atual ou futuro.' }}</li>
               }
             </ul>
           </section>

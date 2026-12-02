@@ -103,26 +103,50 @@ describe('Exploração de telas e agendamentos', () => {
     }
   });
 
-  it('mostra em Agendamentos somente próximos horários e testes rodando', () => {
-    const past = new Date(Date.now() - 3600000).toISOString();
-    const future = new Date(Date.now() + 3600000).toISOString();
-    const schedule: Schedule = {
-      id: 'pending', startAt: past, recurrence: 'ONCE',
-      screenId: null, screenIds: ['loads'], testId: null, browser: 'CHROME', reportDestinations: [], runStatus: 'PENDING',
-    };
-    const { fixture, http } = setup('agenda', [
-      schedule,
-      { ...schedule, id: 'running', runStatus: 'RUNNING', screenIds: ['routes'] },
-      { ...schedule, id: 'completed', runStatus: 'PASSED', screenIds: ['driver'] },
-      { ...schedule, id: 'past', runStatus: null, screenIds: ['driver'] },
-      { ...schedule, id: 'future', runStatus: null, startAt: future },
-      { ...schedule, id: 'recurring', recurrence: 'WEEKLY', runStatus: null },
-    ]);
-    const view: HTMLElement = fixture.nativeElement;
-    expect(view.querySelectorAll('.schedule-record')).toHaveLength(3);
-    expect(view.querySelectorAll('.execution-row')).toHaveLength(1);
-    expect(view.querySelector('.execution-title')?.textContent).toBe('Rotas');
-    http.verify();
+  it('mostra os agendamentos atuais por padrão e permite consultar os anteriores', () => {
+    vi.useFakeTimers();
+    try {
+      const past = new Date(Date.now() - 3600000).toISOString();
+      const upcoming = new Date(Date.now() + 1000).toISOString();
+      const queued: Schedule = {
+        id: 'pending', startAt: past, recurrence: 'ONCE',
+        screenId: null, screenIds: ['loads'], testId: null, browser: 'CHROME', reportDestinations: [], runStatus: 'PENDING',
+      };
+      const schedules: Schedule[] = [
+        queued,
+        { ...queued, id: 'running', runStatus: 'RUNNING', screenIds: ['routes'] },
+        { ...queued, id: 'approved', runStatus: 'PASSED', screenIds: ['driver'] },
+        { ...queued, id: 'failed', runStatus: 'FAILED', screenIds: ['driver'] },
+        { ...queued, id: 'recurring', recurrence: 'WEEKLY', runStatus: null },
+        { ...queued, id: 'planned', runStatus: null, startAt: upcoming },
+      ];
+      const { fixture, http } = setup('agenda', schedules);
+      const view: HTMLElement = fixture.nativeElement;
+      const labels = () => Array.from(view.querySelectorAll('.schedule-record .execution-status'), (item) => item.textContent);
+      const [upcomingButton, previousButton] = view.querySelectorAll<HTMLButtonElement>('.schedule-period button');
+      expect(upcomingButton.getAttribute('aria-pressed')).toBe('true');
+      expect(labels()).toEqual(['Na fila', 'Planejado', 'Planejado']);
+
+      vi.advanceTimersByTime(5000);
+      http.expectOne(workspaceUrl).flush({ screens, tests: [], schedules });
+      fixture.detectChanges();
+
+      expect(labels()).toEqual(['Na fila', 'Planejado']);
+
+      previousButton.click();
+      fixture.detectChanges();
+      expect(previousButton.getAttribute('aria-pressed')).toBe('true');
+      expect(labels()).toEqual(['Horário passou sem execução', 'Reprovada', 'Aprovada']);
+      expect(view.querySelectorAll('.execution-row')).toHaveLength(1);
+      expect(view.querySelector('.execution-title')?.textContent).toBe('Rotas');
+
+      upcomingButton.click();
+      fixture.detectChanges();
+      expect(labels()).toEqual(['Na fila', 'Planejado']);
+      http.verify();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('filtra a lista ao clicar em um cartão de Execuções', () => {
@@ -293,9 +317,20 @@ describe('Exploração de telas e agendamentos', () => {
     expect(request.request.body.browser).toBe('EDGE');
     expect(request.request.body.reportDestinations).toEqual(['EMAIL', 'JIRA']);
     const saved = { ...request.request.body, id: 'schedule', screenId: null, testId: null };
-    request.flush(saved);
-    http.expectOne(workspaceUrl).flush({ screens, tests: [], schedules: [saved] });
-    fixture.detectChanges();
+    vi.useFakeTimers();
+    try {
+      request.flush(saved);
+      http.expectOne(workspaceUrl).flush({ screens, tests: [], schedules: [saved] });
+      fixture.detectChanges();
+      const overlay = TestBed.inject(OverlayContainer).getContainerElement();
+      expect(view.querySelector('.success-notice')).toBeNull();
+      expect(overlay.querySelector('mat-snack-bar-container')?.textContent).toContain('Agendamento salvo como planejamento');
+
+      await vi.advanceTimersByTimeAsync(8500);
+      expect(overlay.querySelector('mat-snack-bar-container')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
     const registered = view.querySelector('[aria-labelledby="registered-schedules-title"]');
     expect(registered?.textContent).toContain('Microsoft Edge · E-mail, Publicar no Jira');
     expect(registered?.querySelector('a')?.getAttribute('href')).toBe(saved.reportJiraUrl);

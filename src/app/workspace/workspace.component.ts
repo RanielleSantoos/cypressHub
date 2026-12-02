@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize, interval, Observable, Subscription } from 'rxjs';
 import { errorMessage, HubApi } from '../hub-api';
@@ -28,6 +29,7 @@ export class WorkspaceComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
   private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
   private readonly removeScheduleDialog = viewChild.required<TemplateRef<{ $implicit: Schedule }>>('removeScheduleDialog');
   private workspaceRequest?: Subscription;
 
@@ -48,6 +50,7 @@ export class WorkspaceComponent {
   readonly screenModuleFilter = signal<string | null>(null);
   readonly screenView = signal<'grade' | 'lista'>('grade');
   readonly scheduleEditorOpen = signal(false);
+  readonly schedulePeriod = signal<'upcoming' | 'previous'>('upcoming');
   readonly scheduleModuleId = signal<string | null>(null);
   readonly scheduleMenu = signal<string | null>(null);
   readonly scheduleScreenIds = signal<string[]>([]);
@@ -60,10 +63,16 @@ export class WorkspaceComponent {
     { status: 'FAILED', label: 'Reprovadas' },
   ];
 
-  readonly currentSchedules = computed(() => {
+  readonly visibleSchedules = computed(() => {
     const now = Date.now();
-    return (this.workspace()?.schedules ?? []).filter(({ runStatus, recurrence, startAt }) =>
-      runStatus === 'PENDING' || (!runStatus && (recurrence !== 'ONCE' || Date.parse(startAt) > now)));
+    const showPrevious = this.schedulePeriod() === 'previous';
+    const schedules = (this.workspace()?.schedules ?? []).filter(({ runStatus, recurrence, startAt }) => {
+      if (runStatus === 'RUNNING') return false;
+      const isPrevious = runStatus === 'PASSED' || runStatus === 'FAILED'
+        || (!runStatus && recurrence === 'ONCE' && Date.parse(startAt) <= now);
+      return showPrevious === isPrevious;
+    });
+    return showPrevious ? schedules.reverse() : schedules;
   });
 
   readonly executionTotals = computed(() => {
@@ -186,12 +195,24 @@ export class WorkspaceComponent {
       ...(devJiraUrl && { reportJiraUrl: devJiraUrl }),
       ...(qaJiraUrl && { reportQaJiraUrl: qaJiraUrl }),
     };
-    this.mutate(this.api.createSchedule(this.projectId(), schedule), 'Agendamento registrado.', () => {
+    this.mutate(this.api.createSchedule(this.projectId(), schedule), (saved) => {
       this.scheduleDate = '';
       this.devJiraIssue = '';
       this.qaJiraIssue = '';
       this.scheduleScreenIds.set([]);
       this.selectedDestinations.set([]);
+
+      if (saved.runStatus) {
+        this.success.set('Agendamento registrado para execução.');
+      } else if (schedule.recurrence === 'ONCE') {
+        this.snackBar.open(
+          'Agendamento salvo como planejamento. Configure o executor Cypress no backend para colocar novos agendamentos na fila.',
+          'Fechar',
+          { duration: 8000, horizontalPosition: 'end', verticalPosition: 'top' },
+        );
+      } else {
+        this.success.set('Agendamento registrado como planejamento.');
+      }
     });
   }
 
@@ -216,6 +237,14 @@ export class WorkspaceComponent {
   scheduleDestinations(schedule: Schedule): string {
     return (schedule.reportDestinations ?? []).map((destination) => this.destinationNames[destination]).join(', ')
       || 'Sem envio';
+  }
+
+  scheduleStatusLabel(schedule: Schedule): string {
+    if (schedule.runStatus === 'PENDING') return 'Na fila';
+    if (schedule.runStatus === 'PASSED') return 'Aprovada';
+    if (schedule.runStatus === 'FAILED') return 'Reprovada';
+    if (schedule.recurrence === 'ONCE' && Date.parse(schedule.startAt) <= Date.now()) return 'Horário passou sem execução';
+    return 'Planejado';
   }
 
   selectScheduleModule(id: string | null): void {
@@ -259,12 +288,12 @@ export class WorkspaceComponent {
       ariaDescribedBy: 'remove-schedule-description',
     }).afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((confirmed) => {
       if (confirmed === true && !this.saving() && projectId === this.projectId()) {
-        this.mutate(this.api.removeSchedule(projectId, schedule.id), 'Agendamento removido.');
+        this.mutate(this.api.removeSchedule(projectId, schedule.id), () => this.success.set('Agendamento removido.'));
       }
     });
   }
 
-  private mutate(request: Observable<unknown>, message: string, afterSave?: () => void): void {
+  private mutate<T>(request: Observable<T>, afterSave: (result: T) => void): void {
     this.saving.set(true);
     this.actionError.set('');
     this.success.set('');
@@ -272,9 +301,8 @@ export class WorkspaceComponent {
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.saving.set(false)),
     ).subscribe({
-      next: () => {
-        afterSave?.();
-        this.success.set(message);
+      next: (result) => {
+        afterSave(result);
         this.refresh();
       },
       error: (error: unknown) => this.actionError.set(errorMessage(error, 'Falha ao salvar a alteração.')),
