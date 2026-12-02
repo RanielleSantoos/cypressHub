@@ -75,7 +75,6 @@ export class AppComponent {
   readonly workspaceLinks = [
     { path: '/testes', label: 'Casos de teste', icon: 'test-icon' },
     { path: '/telas', label: 'Telas', icon: 'screen-icon' },
-    { path: '/documentacao', label: 'Documentação', icon: 'document-icon' },
     { path: '/execucoes', label: 'Execuções', icon: 'play-icon' },
     { path: '/agendamentos', label: 'Agendamentos', icon: 'calendar-icon' },
     { path: '/relatorios', label: 'Relatórios', icon: 'report-icon' },

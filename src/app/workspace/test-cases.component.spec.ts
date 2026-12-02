@@ -58,7 +58,8 @@ describe('Consulta de casos de teste', () => {
       { id: 'case-1', name: 'Consultar carga', screenId: 'etms-screen', specPath: null, specAvailable: true },
     ]);
     fixture.detectChanges();
-    expect(view.textContent).toContain('Consultar carga');
+    expect(view.querySelector('.case-table tbody th')?.textContent).toContain('Consultar carga');
+    expect(view.querySelector('.case-table tbody .state-tag')?.textContent).toBe('Disponível');
     expect(view.querySelectorAll('button')).toHaveLength(0);
 
     change(module, 'Tracking');

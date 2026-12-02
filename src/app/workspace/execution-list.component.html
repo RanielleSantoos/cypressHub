@@ -1,63 +1,157 @@
-<ul class="record-list">
+<ng-template #statusBadge let-status="status" let-label="label" let-error="error">
+  @if (error) {
+    <button class="execution-status execution-status-help" type="button" [attr.data-status]="status"
+      [matTooltip]="error" matTooltipClass="execution-tooltip" #tooltip="matTooltip" (click)="tooltip.show()">
+      {{ label }}<span class="execution-status-info" aria-hidden="true"></span>
+    </button>
+  } @else {
+    <span class="execution-status" [attr.data-status]="status">{{ label }}</span>
+  }
+</ng-template>
+
+<ul class="record-list execution-list">
   @for (execution of executions(); track execution.id) {
-    <li class="record execution-row">
-      <details class="execution-details">
+    <li class="execution-row">
+      <details class="execution-details" [open]="expandDetails()">
         <summary>
+          <span class="execution-chevron" aria-hidden="true"></span>
           <span class="execution-heading">
-            <strong>{{ executionTitle(execution) }}</strong>
-            <span class="execution-status" [attr.data-status]="execution.runStatus" aria-live="polite">
-              {{ executionStatusNames[execution.runStatus] }}
+            <strong class="execution-title">{{ executionTitle(execution) }}</strong>
+            <span aria-live="polite">
+              <ng-container [ngTemplateOutlet]="statusBadge" [ngTemplateOutletContext]="{
+                status: execution.runStatus,
+                label: executionStatusNames[execution.runStatus],
+                error: executionError(execution)
+              }" />
             </span>
             <time [attr.datetime]="execution.runStartedAt ?? execution.startAt">{{ (execution.runStartedAt ?? execution.startAt) | date:'dd/MM/yyyy HH:mm' }}</time>
             @if (execution.runSummary; as summary) {
               <span class="execution-totals" aria-label="Resultado dos testes">
-                <span>Passaram <strong>{{ summary.passed }}</strong></span>
-                <span>Falharam <strong>{{ summary.failed }}</strong></span>
+                <span class="execution-total-passed">Aprovados <strong>{{ summary.passed }}</strong></span>
+                <span class="execution-total-failed">Reprovados <strong>{{ summary.failed }}</strong></span>
                 <span>Não executados <strong>{{ summary.notRun }}</strong></span>
               </span>
             }
           </span>
         </summary>
-        <p>{{ browserNames[execution.browser] || browserNames.CHROME }}
-          @if (execution.runEnvironment; as environment) { · {{ environment.toUpperCase() }} }
-        </p>
-        <p>Agendado para <time [attr.datetime]="execution.startAt">{{ execution.startAt | date:'dd/MM/yyyy HH:mm' }}</time></p>
-        @if (execution.runStartedAt; as startedAt) {
-          <p>Início <time [attr.datetime]="startedAt">{{ startedAt | date:'dd/MM/yyyy HH:mm:ss' }}</time></p>
-        }
-        @if (execution.runFinishedAt; as finishedAt) {
-          <p>Fim <time [attr.datetime]="finishedAt">{{ finishedAt | date:'dd/MM/yyyy HH:mm:ss' }}</time></p>
-        }
-        @if (execution.runSummary; as summary) {
-          @if (summary.failures?.length) {
-            <h4>Cenários que falharam</h4>
-            <ul class="execution-cases">
-              @for (failure of summary.failures; track $index) {
-                <li><strong>{{ failure.name }}</strong><p class="execution-error">{{ failure.message }}</p></li>
-              }
-            </ul>
+
+        <div class="execution-body">
+          <dl class="execution-metadata">
+            <div>
+              <dt>Navegador</dt>
+              <dd>{{ browserNames[execution.browser] || browserNames.CHROME }}</dd>
+            </div>
+            @if (execution.runEnvironment; as environment) {
+              <div><dt>Ambiente</dt><dd>{{ environment.toUpperCase() }}</dd></div>
+            }
+            <div>
+              <dt>Agendado para</dt>
+              <dd><time [attr.datetime]="execution.startAt">{{ execution.startAt | date:'dd/MM/yyyy HH:mm' }}</time></dd>
+            </div>
+            @if (execution.runStartedAt; as startedAt) {
+              <div>
+                <dt>Início</dt>
+                <dd><time [attr.datetime]="startedAt">{{ startedAt | date:'dd/MM/yyyy HH:mm:ss' }}</time></dd>
+              </div>
+            }
+            @if (execution.runFinishedAt; as finishedAt) {
+              <div>
+                <dt>Fim</dt>
+                <dd><time [attr.datetime]="finishedAt">{{ finishedAt | date:'dd/MM/yyyy HH:mm:ss' }}</time></dd>
+              </div>
+            }
+            @if (execution.reportJiraUrl; as jiraUrl) {
+              <div>
+                <dt>Jira do Dev</dt>
+                <dd><a class="inline-link" [href]="jiraUrl" target="_blank" rel="noopener noreferrer">{{ jiraUrl.split('/')[4] }}</a></dd>
+              </div>
+            }
+            @if (execution.reportQaJiraUrl; as jiraUrl) {
+              <div>
+                <dt>Jira do QA</dt>
+                <dd><a class="inline-link" [href]="jiraUrl" target="_blank" rel="noopener noreferrer">{{ jiraUrl.split('/')[4] }}</a></dd>
+              </div>
+            }
+            @if (execution.reportEmailStatus; as emailStatus) {
+              <div>
+                <dt>E-mail</dt>
+                <dd>
+                  <ng-container [ngTemplateOutlet]="statusBadge" [ngTemplateOutletContext]="{
+                    status: emailStatus, label: deliveryStatusNames[emailStatus], error: execution.reportEmailError
+                  }" />
+                </dd>
+              </div>
+            }
+            @if (execution.reportDestinations?.includes('JIRA')) {
+              @let publishStatus = execution.reportPublishStatus;
+              @let expected = publishStatus === 'PENDING' || publishStatus === 'SENDING' || publishStatus === 'SKIPPED' ? publishStatus : null;
+              @let attachmentStatus = execution.reportJiraAttachmentStatus ?? expected;
+              @let commentStatus = execution.reportJiraCommentStatus ?? expected;
+              <div>
+                <dt>Anexos no Jira</dt>
+                <dd>
+                  @if (attachmentStatus) {
+                    <ng-container [ngTemplateOutlet]="statusBadge" [ngTemplateOutletContext]="{
+                      status: attachmentStatus, label: attachmentStatus === 'SENT' ? 'PDFs anexados' : deliveryStatusNames[attachmentStatus]
+                    }" />
+                  } @else { <span class="execution-status">Sem confirmação</span> }
+                </dd>
+              </div>
+              <div>
+                <dt>Comentário no Jira</dt>
+                <dd>
+                  @if (commentStatus) {
+                    <ng-container [ngTemplateOutlet]="statusBadge" [ngTemplateOutletContext]="{
+                      status: commentStatus, label: commentStatus === 'SENT' ? 'Publicado' : deliveryStatusNames[commentStatus]
+                    }" />
+                  } @else { <span class="execution-status">Sem confirmação</span> }
+                </dd>
+              </div>
+            }
+            @if (execution.reportPublishStatus; as publishStatus) {
+              <div>
+                <dt>Publicação dos relatórios</dt>
+                <dd>
+                  <ng-container [ngTemplateOutlet]="statusBadge" [ngTemplateOutletContext]="{
+                    status: publishStatus, label: deliveryStatusNames[publishStatus], error: execution.reportPublishError
+                  }" />
+                </dd>
+              </div>
+            }
+          </dl>
+
+          @if (execution.runSummary; as summary) {
+            @if (summary.failures?.length || summary.notRunTests?.length) {
+              <div class="execution-scenarios">
+                @if (summary.failures?.length) {
+                  <div>
+                    <h4>Cenários reprovados</h4>
+                    <ul class="execution-cases">
+                      @for (failure of summary.failures; track $index) {
+                        <li>{{ failure.name }}</li>
+                      }
+                    </ul>
+                  </div>
+                }
+                @if (summary.notRunTests?.length) {
+                  <div>
+                    <h4>Cenários não executados</h4>
+                    <ul class="execution-cases">
+                      @for (test of summary.notRunTests; track $index) { <li>{{ test }}</li> }
+                    </ul>
+                  </div>
+                }
+              </div>
+            }
           }
-          @if (summary.notRunTests?.length) {
-            <h4>Cenários não executados</h4>
-            <ul class="execution-cases">
-              @for (test of summary.notRunTests; track $index) { <li>{{ test }}</li> }
-            </ul>
-          }
-          @if (!summary.failures?.length && execution.runError; as error) { <p class="execution-error">{{ error }}</p> }
-        } @else if (execution.runError; as error) {
-          <p class="execution-error">{{ error }}</p>
-        }
-        @if (execution.reportEmailStatus; as emailStatus) {
-          <p>E-mail · {{ deliveryStatusNames[emailStatus] }}</p>
-          @if (execution.reportEmailError; as error) { <p class="execution-error">{{ error }}</p> }
-        }
-        @if (execution.reportPublishStatus; as publishStatus) {
-          <p>Jira / Confluence · {{ deliveryStatusNames[publishStatus] }}</p>
-          @if (execution.reportPublishError; as error) { <p class="execution-error">{{ error }}</p> }
-        }
+        </div>
       </details>
     </li>
   } @empty {
-    <li class="inner-empty"><p>Nenhuma execução local registrada.</p></li>
+    <li class="inner-empty">
+      @if (status() === 'RUNNING') { Nenhum teste em execução. }
+      @else if (status()) { Nenhuma execução com este status. }
+      @else { Nenhuma execução local registrada. }
+    </li>
   }
 </ul>

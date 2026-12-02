@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import { environment } from '../environments/environment';
 import { DashboardComponent } from './dashboard.component';
 
-it('mostra a saúde da API, o catálogo e os resultados recentes com os detalhes recolhidos', () => {
+it('mostra os indicadores e abre os detalhes da execução selecionada no gráfico', () => {
   TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
   const fixture = TestBed.createComponent(DashboardComponent);
   const http = TestBed.inject(HttpTestingController);
@@ -21,7 +21,10 @@ it('mostra a saúde da API, o catálogo e os resultados recentes com os detalhes
   http.expectOne(`${environment.apiBaseUrl}/projects/${projectId}/workspace`).flush({
     screens: [{ id: 'loads', name: 'Cargas' }], tests: [], schedules: [{
       id: 'run', startAt: '2026-11-30T13:15:00Z', screenIds: ['loads'], browser: 'CHROME',
+      runStartedAt: '2026-11-30T13:15:01Z', runFinishedAt: '2026-11-30T13:17:01Z',
       runStatus: 'FAILED', runSummary: { passed: 34, failed: 1, notRun: 2 },
+    }, {
+      id: 'previous-run', startAt: '2026-11-29T13:15:00Z', runStatus: 'PASSED',
     }, {
       id: 'plan', startAt: '2026-12-01T13:15:00Z', runStatus: null,
     }],
@@ -30,12 +33,22 @@ it('mostra a saúde da API, o catálogo e os resultados recentes com os detalhes
   const view: HTMLElement = fixture.nativeElement;
   expect(view.querySelector('.status-ok')?.textContent).toContain('Operacional');
   expect([...view.querySelectorAll('.metric-value')].map((value) => value.textContent?.trim())).toEqual(['126', '110']);
-  const rows = view.querySelectorAll<HTMLDetailsElement>('hub-execution-list details');
-  expect(rows).toHaveLength(1);
-  expect(rows[0].open).toBe(false);
-  expect(rows[0].querySelector('summary')?.textContent).toContain('Cargas');
-  expect(rows[0].querySelector('[data-status="FAILED"]')?.textContent).toContain('Falhou');
-  expect(Array.from(rows[0].querySelectorAll('summary .execution-totals strong'), (item) => item.textContent))
-    .toEqual(['34', '1', '2']);
+  const bars = view.querySelectorAll<HTMLButtonElement>('.chart-run');
+  expect(bars).toHaveLength(2);
+  expect(bars[1].getAttribute('aria-label')).toContain('Reprovada · 2 min 0 s');
+  expect(view.querySelector('hub-execution-list')).toBeNull();
+
+  bars[1].click();
+  fixture.detectChanges();
+  const details = view.querySelector<HTMLDetailsElement>('hub-execution-list details')!;
+  expect(bars[1].getAttribute('aria-pressed')).toBe('true');
+  expect(details.open).toBe(true);
+  expect(details.querySelector('summary')?.textContent).toContain('Cargas');
+  expect(details.querySelector('[data-status="FAILED"]')?.textContent?.trim()).toBe('Reprovado');
+
+  view.querySelectorAll<HTMLButtonElement>('.chart-toolbar .view-switch button')[1].click();
+  fixture.detectChanges();
+  expect(bars[1].getAttribute('aria-label')).toContain('34 aprovados · 1 reprovados · 2 não executados');
+  expect(bars[1].querySelector('.chart-bar')?.children).toHaveLength(3);
   http.verify();
 });

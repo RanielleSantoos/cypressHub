@@ -7,16 +7,14 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize, interval, Observable, Subscription } from 'rxjs';
 import { errorMessage, HubApi } from '../hub-api';
-import { matchRequirements, Requirement } from './document-matching';
 import { ExecutionListComponent } from './execution-list.component';
 import { groupScreenMenus, groupScreens } from './screen-groups';
-import { Recurrence, ReportDestination, Schedule, ScheduleBrowser, scheduleBrowserNames, Workspace } from './workspace.models';
+import { Recurrence, ReportDestination, Schedule, ScheduleBrowser, scheduleBrowserNames, ScheduleRunStatus, Workspace } from './workspace.models';
 
-type Section = 'agenda' | 'documentacao' | 'execucoes' | 'telas';
+type Section = 'agenda' | 'execucoes' | 'telas';
 
 const descriptions: Record<Section, string> = {
   agenda: 'Planeje as próximas execuções do projeto.',
-  documentacao: 'Relacione requisitos a telas e cenários cadastrados.',
   execucoes: 'Acompanhe o andamento e os resultados dos testes do projeto.',
   telas: 'Mapeie as telas da aplicação e encontre os testes relacionados.',
 };
@@ -47,12 +45,34 @@ export class WorkspaceComponent {
   readonly actionError = signal('');
   readonly success = signal('');
   readonly executionRefreshFailed = signal(false);
-  readonly analyzedText = signal<string | null>(null);
   readonly screenModuleFilter = signal<string | null>(null);
   readonly screenView = signal<'grade' | 'lista'>('grade');
+  readonly scheduleEditorOpen = signal(false);
   readonly scheduleModuleId = signal<string | null>(null);
   readonly scheduleMenu = signal<string | null>(null);
   readonly scheduleScreenIds = signal<string[]>([]);
+
+  readonly executionFilter = signal<ScheduleRunStatus | null>(null);
+  readonly executionStatuses: { status: ScheduleRunStatus; label: string }[] = [
+    { status: 'PENDING', label: 'Na fila' },
+    { status: 'RUNNING', label: 'Executando' },
+    { status: 'PASSED', label: 'Aprovadas' },
+    { status: 'FAILED', label: 'Reprovadas' },
+  ];
+
+  readonly currentSchedules = computed(() => {
+    const now = Date.now();
+    return (this.workspace()?.schedules ?? []).filter(({ runStatus, recurrence, startAt }) =>
+      runStatus === 'PENDING' || (!runStatus && (recurrence !== 'ONCE' || Date.parse(startAt) > now)));
+  });
+
+  readonly executionTotals = computed(() => {
+    const totals = { PENDING: 0, RUNNING: 0, PASSED: 0, FAILED: 0 };
+    for (const schedule of this.workspace()?.schedules ?? []) {
+      if (schedule.runStatus) totals[schedule.runStatus]++;
+    }
+    return totals;
+  });
 
   readonly screenNames = computed(() => new Map(this.workspace()?.screens.map((screen) => [screen.id, screen.name])));
   readonly screenModules = computed(() => groupScreens(this.workspace()?.screens ?? []));
@@ -75,26 +95,20 @@ export class WorkspaceComponent {
     return counts;
   });
 
-  readonly requirements = computed(() => {
-    const text = this.analyzedText();
-    const workspace = this.workspace();
-    return text === null || !workspace ? [] : matchRequirements(text, workspace.screens, workspace.tests);
-  });
-
   readonly recurrenceNames: Record<Recurrence, string> = { ONCE: 'Uma vez', DAILY: 'Diária', WEEKLY: 'Semanal' };
   readonly browserNames = scheduleBrowserNames;
   readonly browsers: ScheduleBrowser[] = ['CHROME', 'EDGE', 'FIREFOX', 'ELECTRON'];
   readonly destinationNames: Record<ReportDestination, string> = {
-    EMAIL: 'E-mail', JIRA: 'Anexo no Jira', CONFLUENCE: 'Confluence',
+    EMAIL: 'E-mail', JIRA: 'Publicar no Jira', CONFLUENCE: 'Confluence',
   };
   readonly destinations: ReportDestination[] = ['EMAIL', 'JIRA', 'CONFLUENCE'];
   readonly selectedDestinations = signal<ReportDestination[]>([]);
 
   scheduleDate = '';
-  reportJiraUrl = '';
+  devJiraIssue = '';
+  qaJiraIssue = '';
   scheduleRecurrence: Recurrence = 'ONCE';
   scheduleBrowser: ScheduleBrowser = 'CHROME';
-  documentText = '';
 
   constructor() {
     this.loadProject();
@@ -148,13 +162,6 @@ export class WorkspaceComponent {
     });
   }
 
-  createTest(requirement: Requirement): void {
-    const name = requirement.text.slice(0, 120).trim();
-    const screenId = requirement.screen?.id;
-    if (!name || this.saving()) return;
-    this.mutate(this.api.createTest(this.projectId(), { name, screenId }), 'Teste cadastrado.');
-  }
-
   createSchedule(): void {
     const screenIds = this.scheduleScreenIds();
     if (this.saving() || !this.scheduleModule() || !screenIds.length) return;
@@ -163,20 +170,41 @@ export class WorkspaceComponent {
       this.actionError.set('Informe uma data e hora futuras.');
       return;
     }
+    const devJiraUrl = this.jiraUrl(this.devJiraIssue);
+    const qaJiraUrl = this.jiraUrl(this.qaJiraIssue);
+    if ((this.needsDevJiraLink() || this.devJiraIssue.trim()) && !devJiraUrl) {
+      this.actionError.set('Informe uma chave ou um link válido para o Jira do Dev.');
+      return;
+    }
+    if (this.qaJiraIssue.trim() && !qaJiraUrl) {
+      this.actionError.set('Informe uma chave ou um link válido para o Jira do QA.');
+      return;
+    }
     const schedule = {
       startAt: date.toISOString(), recurrence: this.scheduleRecurrence, screenIds,
       browser: this.scheduleBrowser, reportDestinations: this.selectedDestinations(),
-      ...(this.needsJiraLink() && { reportJiraUrl: this.reportJiraUrl.trim() }),
+      ...(devJiraUrl && { reportJiraUrl: devJiraUrl }),
+      ...(qaJiraUrl && { reportQaJiraUrl: qaJiraUrl }),
     };
     this.mutate(this.api.createSchedule(this.projectId(), schedule), 'Agendamento registrado.', () => {
       this.scheduleDate = '';
-      this.reportJiraUrl = '';
+      this.devJiraIssue = '';
+      this.qaJiraIssue = '';
       this.scheduleScreenIds.set([]);
       this.selectedDestinations.set([]);
     });
   }
 
-  needsJiraLink(): boolean {
+  jiraUrl(input: string): string | null {
+    const value = input.trim();
+    const key = value.match(/^[A-Z][A-Z0-9_]*-\d+$/i)?.[0]
+      ?? value.match(/^https:\/\/evolog\.atlassian\.net\/(?:browse|issues)\/([A-Z][A-Z0-9_]*-\d+)\/?(?:[?#]\S*)?$/i)?.[1];
+    if (!key) return null;
+    const url = 'https://evolog.atlassian.net/browse/' + key.toUpperCase();
+    return url.length <= 250 ? url : null;
+  }
+
+  needsDevJiraLink(): boolean {
     return this.scheduleRecurrence === 'ONCE' && this.selectedDestinations().some((destination) => destination !== 'EMAIL');
   }
 
@@ -234,12 +262,6 @@ export class WorkspaceComponent {
         this.mutate(this.api.removeSchedule(projectId, schedule.id), 'Agendamento removido.');
       }
     });
-  }
-
-  analyze(): void {
-    this.actionError.set('');
-    this.success.set('');
-    this.analyzedText.set(this.documentText);
   }
 
   private mutate(request: Observable<unknown>, message: string, afterSave?: () => void): void {

@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -10,7 +10,7 @@ import { ReportDialogComponent } from './report-dialog.component';
 @Component({
   imports: [DatePipe, MatButtonModule],
   template: `
-    <section class="page-heading">
+    <section class="page-heading workflow-heading">
       <div>
         <h1>Relatórios</h1>
         <p>Resultados do evologCypress, incluindo execuções manuais.</p>
@@ -18,32 +18,46 @@ import { ReportDialogComponent } from './report-dialog.component';
       <button mat-stroked-button type="button" (click)="refresh()" [disabled]="loading()">Atualizar relatórios</button>
     </section>
 
-    @if (loading()) {
-      <p class="panel empty-state" role="status">Carregando relatórios…</p>
-    } @else if (error()) {
+    @if (error()) {
       <p class="notice error-notice" role="alert">{{ error() }}</p>
+    }
+    @if (loading() && !reports().length) {
+      <p class="panel empty-state" role="status">Carregando relatórios…</p>
     } @else if (reports().length) {
-      <ul class="report-grid" aria-label="Relatórios disponíveis">
-        @for (report of reports(); track report.id) {
-          <li class="report-card">
-            <button class="report-open" type="button" aria-haspopup="dialog" (click)="open(report)">
-              <span class="report-file-icon" aria-hidden="true">
-                <span class="nav-icon document-icon"></span>
-              </span>
-              <span class="report-details">
-                <strong>{{ report.path }}</strong>
+      <section class="panel report-library" aria-labelledby="report-library-title">
+        <div class="panel-heading report-library-heading">
+          <div>
+            <h2 id="report-library-title">Arquivos PDF</h2>
+            <p class="muted" aria-live="polite">{{ visibleReports().length }} de {{ reports().length }} relatórios</p>
+          </div>
+          <label class="field report-search">
+            <span>Buscar relatório</span>
+            <input #search type="search" [value]="query()" (input)="query.set(search.value)" placeholder="Nome ou pasta do arquivo">
+          </label>
+        </div>
+        <ul class="report-grid" aria-label="Relatórios disponíveis">
+          @for (report of visibleReports(); track report.id) {
+            @let split = report.path.lastIndexOf('/');
+            <li class="report-card">
+              <span class="feature-icon" aria-hidden="true"><span class="nav-icon report-icon"></span></span>
+              <div class="report-details">
+                <strong>{{ report.path.slice(split + 1) }}</strong>
+                @if (split >= 0) { <code class="source-path">{{ report.path.slice(0, split) }}</code> }
                 <time [attr.datetime]="report.updatedAt">Atualizado em {{ report.updatedAt | date:'dd/MM/yyyy HH:mm' }}</time>
-              </span>
-              <span class="report-arrow" aria-hidden="true"></span>
-            </button>
-            <div class="report-card-actions">
-              <a mat-button [href]="api.reportDownloadUrl(report.id)" download
-                [attr.aria-label]="'Baixar PDF ' + report.path">Baixar PDF</a>
-            </div>
-          </li>
-        }
-      </ul>
-    } @else {
+              </div>
+              <div class="report-card-actions">
+                <button mat-stroked-button type="button" aria-haspopup="dialog" (click)="open(report)"
+                  [attr.aria-label]="'Visualizar PDF ' + report.path">Visualizar</button>
+                <a mat-button [href]="api.reportDownloadUrl(report.id)" download
+                  [attr.aria-label]="'Baixar PDF ' + report.path">Baixar PDF</a>
+              </div>
+            </li>
+          } @empty {
+            <li class="inner-empty collection-empty">Nenhum relatório corresponde à busca.</li>
+          }
+        </ul>
+      </section>
+    } @else if (!error()) {
       <section class="panel inner-empty">
         <h2>Nenhum relatório encontrado</h2>
         <p>Adicione um PDF a <code>cypress/relatorios</code> e atualize a lista.</p>
@@ -51,59 +65,29 @@ import { ReportDialogComponent } from './report-dialog.component';
     }
   `,
   styles: `
-    .report-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
-      gap: 14px;
-    }
+    .report-library-heading { align-items: end; margin-bottom: 16px; }
+    .report-search { flex: 0 1 320px; }
+    .report-grid { display: grid; }
     .report-card {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      background: var(--surface);
-    }
-    .report-card:focus-within, .report-card:hover { border-color: var(--focus); }
-    .report-open {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr) auto;
-      align-items: start;
-      flex: 1;
+      align-items: center;
       gap: 12px;
-      width: 100%;
-      padding: 16px;
-      border-radius: 11px 11px 0 0;
-      text-align: start;
-      cursor: pointer;
-    }
-    .report-open:hover { background: var(--subtle); }
-    .report-file-icon {
-      display: grid;
-      place-items: center;
-      width: 38px;
-      height: 38px;
-      border-radius: 8px;
-      background: var(--accent-soft);
-      color: var(--accent-text);
-    }
-    .report-details { display: grid; gap: 5px; overflow-wrap: anywhere; }
-    .report-details strong { font-size: 15px; font-weight: 650; }
-    .report-details time { color: var(--muted); font-size: 12px; }
-    .report-arrow {
-      align-self: center;
-      width: 7px;
-      height: 7px;
-      margin-inline-end: 3px;
-      border: solid var(--muted);
-      border-width: 1.5px 1.5px 0 0;
-      transform: rotate(45deg);
-    }
-    .report-card-actions {
-      display: flex;
-      justify-content: flex-end;
-      padding: 2px 8px;
+      padding: 14px 8px;
       border-top: 1px solid var(--line);
+    }
+    .report-card:hover, .report-card:focus-within { background: var(--subtle); }
+    .report-details { display: grid; gap: 3px; overflow-wrap: anywhere; }
+    .report-details strong { font-size: .9375rem; font-weight: 680; }
+    .report-details time { color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+    .report-card-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+    @media (max-width: 860px) {
+      .report-card { grid-template-columns: auto minmax(0, 1fr); }
+      .report-card-actions { grid-column: 2; }
+    }
+    @media (max-width: 520px) {
+      .report-search { flex-basis: 100%; }
+      .report-card { padding-inline: 0; }
     }
   `,
 })
@@ -113,6 +97,12 @@ export class ReportsComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly reports = signal<CypressReport[]>([]);
+  readonly query = signal('');
+  readonly visibleReports = computed(() => {
+    const search = this.query().trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{M}/gu, '');
+    return this.reports().filter(({ path }) =>
+      path.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{M}/gu, '').includes(search));
+  });
   readonly loading = signal(false);
   readonly error = signal('');
 

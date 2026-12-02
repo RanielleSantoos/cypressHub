@@ -40,15 +40,19 @@ export interface CreateSchedule extends SchedulePreferences {
   recurrence: Recurrence;
   screenIds: string[];
   reportJiraUrl?: string;
+  reportQaJiraUrl?: string;
 }
 
-export interface Schedule extends SchedulePreferences {
+export interface Schedule extends Omit<SchedulePreferences, 'reportDestinations'> {
+  reportDestinations?: ReportDestination[];
   id: string;
   startAt: string;
   recurrence: Recurrence;
   screenId: string | null;
   screenIds: string[];
   testId: string | null;
+  reportJiraUrl?: string | null;
+  reportQaJiraUrl?: string | null;
   runStatus?: ScheduleRunStatus | null;
   runEnvironment?: string | null;
   runStartedAt?: string | null;
@@ -59,6 +63,8 @@ export interface Schedule extends SchedulePreferences {
   reportEmailError?: string | null;
   reportPublishStatus?: ReportDeliveryStatus | null;
   reportPublishError?: string | null;
+  reportJiraAttachmentStatus?: ReportDeliveryStatus | null;
+  reportJiraCommentStatus?: ReportDeliveryStatus | null;
 }
 
 export interface Workspace {

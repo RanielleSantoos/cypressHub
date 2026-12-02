@@ -1,7 +1,9 @@
 import { OverlayContainer } from '@angular/cdk/overlay';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { MatTooltipHarness } from '@angular/material/tooltip/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { environment } from '../../environments/environment';
@@ -80,24 +82,123 @@ describe('Exploração de telas e agendamentos', () => {
       });
       fixture.detectChanges();
 
-      expect(panel.querySelector('[data-status="FAILED"]')?.textContent).toContain('Falhou');
+      if (section === 'agenda') {
+        expect(panel.querySelector('.execution-row')).toBeNull();
+        expect(panel.textContent).toContain('Nenhum teste em execução.');
+        http.verify();
+        return;
+      }
+      expect(panel.querySelector('[data-status="FAILED"]')?.textContent?.trim()).toBe('Reprovado');
       const details = panel.querySelector('details')!;
       expect(details.open).toBe(false);
       expect(Array.from(details.querySelectorAll('summary .execution-totals strong'), (item) => item.textContent)).toEqual(['34', '1', '1']);
       details.open = true;
       expect(details.textContent).toContain('Filtro Remetente');
-      expect(details.textContent).toContain('Nenhum registro encontrado.');
+      expect(details.textContent).not.toContain('Nenhum registro encontrado.');
       expect(details.textContent).toContain('Filtro Produto');
-      expect(details.textContent).toContain('E-mail · Concluído');
+      expect(details.querySelector('.execution-metadata [data-status="SENT"]')?.textContent?.trim()).toBe('Concluído');
       http.verify();
     } finally {
       vi.useRealTimers();
     }
   });
 
+  it('mostra em Agendamentos somente próximos horários e testes rodando', () => {
+    const past = new Date(Date.now() - 3600000).toISOString();
+    const future = new Date(Date.now() + 3600000).toISOString();
+    const schedule: Schedule = {
+      id: 'pending', startAt: past, recurrence: 'ONCE',
+      screenId: null, screenIds: ['loads'], testId: null, browser: 'CHROME', reportDestinations: [], runStatus: 'PENDING',
+    };
+    const { fixture, http } = setup('agenda', [
+      schedule,
+      { ...schedule, id: 'running', runStatus: 'RUNNING', screenIds: ['routes'] },
+      { ...schedule, id: 'completed', runStatus: 'PASSED', screenIds: ['driver'] },
+      { ...schedule, id: 'past', runStatus: null, screenIds: ['driver'] },
+      { ...schedule, id: 'future', runStatus: null, startAt: future },
+      { ...schedule, id: 'recurring', recurrence: 'WEEKLY', runStatus: null },
+    ]);
+    const view: HTMLElement = fixture.nativeElement;
+    expect(view.querySelectorAll('.schedule-record')).toHaveLength(3);
+    expect(view.querySelectorAll('.execution-row')).toHaveLength(1);
+    expect(view.querySelector('.execution-title')?.textContent).toBe('Rotas');
+    http.verify();
+  });
+
+  it('filtra a lista ao clicar em um cartão de Execuções', () => {
+    const schedule: Schedule = {
+      id: 'passed', startAt: '2026-11-30T13:15:00Z', recurrence: 'ONCE',
+      screenId: null, screenIds: ['loads'], testId: null, browser: 'CHROME', reportDestinations: [], runStatus: 'PASSED',
+    };
+    const { fixture, http } = setup('execucoes', [schedule, { ...schedule, id: 'failed', runStatus: 'FAILED' }]);
+    const view: HTMLElement = fixture.nativeElement;
+    const passed = view.querySelector<HTMLButtonElement>('button[data-status="PASSED"]')!;
+    passed.click();
+    fixture.detectChanges();
+    expect(passed.getAttribute('aria-pressed')).toBe('true');
+    expect(view.querySelectorAll('.execution-row')).toHaveLength(1);
+    expect(view.querySelector('.execution-row [data-status="PASSED"]')).not.toBeNull();
+    passed.click();
+    fixture.detectChanges();
+    expect(view.querySelectorAll('.execution-row')).toHaveLength(2);
+    http.verify();
+  });
+
+  it('expande o formulário de agendamento quando solicitado', () => {
+    const { fixture, http } = setup('agenda');
+    const view: HTMLElement = fixture.nativeElement;
+    const panel = view.querySelector<HTMLElement>('#schedule-editor')!;
+    const toggle = view.querySelector<HTMLButtonElement>('[aria-controls="schedule-editor"]')!;
+    expect(panel.hidden).toBe(true);
+    toggle.click();
+    fixture.detectChanges();
+    expect(panel.hidden).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    http.verify();
+  });
+
+  it('distingue os anexos confirmados do comentário que falhou', () => {
+    const { fixture, http } = setup('execucoes', [{
+      id: 'jira', startAt: '2026-11-30T13:15:00Z', recurrence: 'ONCE',
+      screenId: null, screenIds: ['loads'], testId: null, browser: 'CHROME', reportDestinations: ['JIRA'],
+      runStatus: 'PASSED', reportPublishStatus: 'FAILED',
+      reportJiraAttachmentStatus: 'SENT', reportJiraCommentStatus: 'FAILED',
+    }]);
+    const view: HTMLElement = fixture.nativeElement;
+    const metadata = view.querySelector('.execution-metadata')!;
+    expect(metadata.querySelector('[data-status="SENT"]')?.textContent).toContain('PDFs anexados');
+    expect(metadata.querySelector('[data-status="FAILED"]')?.textContent).toContain('Falhou');
+    http.verify();
+  });
+
+  it('mostra cada mensagem de erro na dica do seu status', async () => {
+    const { fixture, http } = setup('execucoes', [{
+      id: 'schedule', startAt: '2026-11-30T13:15:00Z', recurrence: 'ONCE',
+      screenId: null, screenIds: ['loads'], testId: null, browser: 'CHROME', reportDestinations: ['EMAIL'],
+      runStatus: 'FAILED', runError: 'Falha ao iniciar o Cypress.',
+      reportEmailStatus: 'FAILED', reportEmailError: 'Não foi possível enviar o relatório.',
+    }]);
+    const view: HTMLElement = fixture.nativeElement;
+    const details = view.querySelector('details')!;
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    const resultTooltip = await loader.getHarness(MatTooltipHarness.with({ ancestor: 'summary' }));
+    expect(await resultTooltip.isOpen()).toBe(false);
+    await resultTooltip.show();
+    expect(await resultTooltip.getTooltipText()).toBe('Falha ao iniciar o Cypress.');
+    expect(details.open).toBe(false);
+    await resultTooltip.hide();
+
+    details.open = true;
+    const emailTooltip = await loader.getHarness(MatTooltipHarness.with({ ancestor: '.execution-metadata' }));
+    expect(await emailTooltip.isOpen()).toBe(false);
+    await emailTooltip.show();
+    expect(await emailTooltip.getTooltipText()).toBe('Não foi possível enviar o relatório.');
+    http.verify();
+  });
+
   it('remove o agendamento somente após confirmar no modal', async () => {
     const { fixture, http } = setup('agenda', [{
-      id: 'schedule', startAt: '2026-11-30T13:15:00Z', recurrence: 'ONCE',
+      id: 'schedule', startAt: new Date(Date.now() + 3600000).toISOString(), recurrence: 'ONCE',
       screenId: null, screenIds: ['loads'], testId: null, browser: 'CHROME', reportDestinations: [],
     }]);
     const view: HTMLElement = fixture.nativeElement;
@@ -172,18 +273,34 @@ describe('Exploração de telas e agendamentos', () => {
       view.querySelector<HTMLInputElement>(`input[value="${destination}"]`)!.click();
       fixture.detectChanges();
     }
-    component.reportJiraUrl = 'https://evolog.atlassian.net/browse/EVOLOG-123';
+    const issue = view.querySelector<HTMLInputElement>('input[name="devJiraIssue"]')!;
+    expect(issue.required).toBe(true);
+    component.devJiraIssue = 'https://externo.example/browse/EVOLOG-123';
+    component.createSchedule();
+    http.expectNone({ method: 'POST', url: workspaceUrl + '/schedules' });
+
+    component.devJiraIssue = 'https://evolog.atlassian.net/browse/evolog-123?source=copy';
+    expect(component.jiraUrl(component.devJiraIssue)).toBe('https://evolog.atlassian.net/browse/EVOLOG-123');
+    component.devJiraIssue = ' evolog-123 ';
+    const qa = view.querySelector<HTMLInputElement>('input[name="qaJiraIssue"]')!;
+    expect(qa.required).toBe(false);
+    component.qaJiraIssue = 'https://evolog.atlassian.net/browse/EVOLOG-456';
     component.createSchedule();
 
     const request = http.expectOne({ method: 'POST', url: workspaceUrl + '/schedules' });
-    expect(request.request.body.reportJiraUrl).toBe(component.reportJiraUrl);
+    expect(request.request.body.reportJiraUrl).toBe('https://evolog.atlassian.net/browse/EVOLOG-123');
+    expect(request.request.body.reportQaJiraUrl).toBe('https://evolog.atlassian.net/browse/EVOLOG-456');
     expect(request.request.body.browser).toBe('EDGE');
     expect(request.request.body.reportDestinations).toEqual(['EMAIL', 'JIRA']);
     const saved = { ...request.request.body, id: 'schedule', screenId: null, testId: null };
     request.flush(saved);
     http.expectOne(workspaceUrl).flush({ screens, tests: [], schedules: [saved] });
     fixture.detectChanges();
-    expect(view.querySelector('[aria-labelledby="registered-schedules-title"]')?.textContent).toContain('Microsoft Edge · E-mail, Anexo no Jira');
+    const registered = view.querySelector('[aria-labelledby="registered-schedules-title"]');
+    expect(registered?.textContent).toContain('Microsoft Edge · E-mail, Publicar no Jira');
+    expect(registered?.querySelector('a')?.getAttribute('href')).toBe(saved.reportJiraUrl);
+    expect(Array.from(registered?.querySelectorAll('a') ?? [], (link) => link.textContent))
+      .toEqual(['Dev · EVOLOG-123', 'QA · EVOLOG-456']);
     expect(view.querySelector<HTMLInputElement>('input[value="EMAIL"]')?.checked).toBe(false);
     http.verify();
   });

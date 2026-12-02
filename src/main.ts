@@ -16,7 +16,6 @@ const routes: Routes = [
   ...[
     ['agendamentos', 'Agendamentos'],
     ['execucoes', 'Execuções'],
-    ['documentacao', 'Documentação'],
     ['telas', 'Telas'],
   ].map(([path, title]) => ({
     path,

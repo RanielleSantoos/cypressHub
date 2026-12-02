@@ -5,29 +5,39 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 @Component({
   imports: [MatButtonModule, RouterLink],
   template: `
-    <section class="page-heading">
+    <section class="page-heading workflow-heading">
       <div>
         <h1>{{ title }}</h1>
-        <p>evologCypress</p>
+        <p>Consulte as informações do ambiente {{ projectName }}.</p>
       </div>
     </section>
-    @switch (area) {
-      @case ('configuracoes') {
-        <section class="panel">
-          <h2>Ambiente do Hub</h2>
-          <dl class="project-summary">
-            <div><dt>Projeto ativo</dt><dd>evologCypress</dd></div>
-            <div><dt>Origem do catálogo</dt><dd>Pasta Cypress local</dd></div>
-            <div><dt>Execução automatizada</dt><dd>Aguardando worker</dd></div>
-          </dl>
-          <a mat-stroked-button routerLink="/integracoes">Ver Integrações</a>
-        </section>
-      }
-    }
+    <div class="settings-layout">
+      <section class="panel settings-panel" aria-labelledby="project-settings-title">
+        <div class="settings-header">
+          <span class="feature-icon" aria-hidden="true"><span class="nav-icon folder-icon"></span></span>
+          <h2 id="project-settings-title">Projeto e catálogo</h2>
+        </div>
+        <dl class="settings-list">
+          <div><dt>Projeto ativo</dt><dd>{{ projectName }}</dd></div>
+          <div><dt>Origem do catálogo</dt><dd>Pasta Cypress local</dd></div>
+        </dl>
+        <a mat-stroked-button routerLink="/integracoes">Ver Integrações</a>
+      </section>
+      <section class="panel settings-panel" aria-labelledby="run-settings-title">
+        <div class="settings-header">
+          <span class="feature-icon" aria-hidden="true"><span class="nav-icon play-icon"></span></span>
+          <h2 id="run-settings-title">Execução automatizada</h2>
+        </div>
+        <dl class="settings-list">
+          <div><dt>Executor</dt><dd>Cypress</dd></div>
+          <div><dt>Agendamento com execução</dt><dd>Uma vez</dd></div>
+        </dl>
+        <a mat-stroked-button routerLink="/execucoes">Ver Execuções</a>
+      </section>
+    </div>
   `,
 })
 export class OperationsComponent {
-  private readonly route = inject(ActivatedRoute);
-  readonly area = this.route.snapshot.routeConfig?.path;
-  readonly title = this.route.snapshot.data['title'] as string;
+  readonly title = inject(ActivatedRoute).snapshot.data['title'] as string;
+  readonly projectName = 'evologCypress';
 }

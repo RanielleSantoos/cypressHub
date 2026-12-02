@@ -1,13 +1,18 @@
 <ng-template #executionHistory let-data>
-  <section class="panel workspace-panel" aria-labelledby="executions-title">
+  <section class="panel workspace-panel execution-history" aria-labelledby="executions-title">
     <div class="panel-heading">
-      <h2 id="executions-title">Execuções dos testes</h2>
-      <button mat-button type="button" aria-label="Atualizar execuções" [disabled]="loading()" (click)="refresh(true)">Atualizar</button>
+      <h2 id="executions-title">{{ section === 'agenda' ? 'Em execução' : 'Execuções dos testes' }}</h2>
+      <div class="execution-actions">
+        @if (executionFilter()) {
+          <button mat-button type="button" (click)="executionFilter.set(null)">Mostrar todas</button>
+        }
+        <button mat-stroked-button type="button" aria-label="Atualizar execuções" [disabled]="loading()" (click)="refresh(true)">Atualizar</button>
+      </div>
     </div>
     @if (executionRefreshFailed()) {
-      <p class="muted" role="status">Falha ao atualizar as execuções. Os últimos resultados continuam visíveis.</p>
+      <p class="notice error-notice refresh-notice" role="status">Falha ao atualizar as execuções. Os últimos resultados continuam visíveis.</p>
     }
-    <hub-execution-list [workspace]="data" />
+    <hub-execution-list [workspace]="data" [status]="section === 'agenda' ? 'RUNNING' : executionFilter()" />
   </section>
 </ng-template>
 
@@ -22,13 +27,20 @@
   </mat-dialog-actions>
 </ng-template>
 
-<section class="page-heading">
+<section class="page-heading workflow-heading">
   <div>
     <h1>{{ title }}</h1>
     <p>{{ description }}</p>
   </div>
   @if (section === 'execucoes') {
     <a mat-stroked-button routerLink="/relatorios">Ver relatórios em PDF</a>
+  } @else if (section === 'agenda') {
+    @if (workspace() && !loadError()) {
+      <button mat-flat-button type="button" [attr.aria-expanded]="scheduleEditorOpen()" aria-controls="schedule-editor"
+        (click)="scheduleEditorOpen.set(!scheduleEditorOpen())">
+        {{ scheduleEditorOpen() ? 'Recolher formulário' : 'Novo agendamento' }}
+      </button>
+    }
   } @else if (projectName()) {
     <span class="state-tag">{{ projectName() }}</span>
   }
@@ -51,181 +63,207 @@
 
   @switch (section) {
     @case ('execucoes') {
+      @let totals = executionTotals();
+      <div class="overview-cards" role="group" aria-label="Filtrar execuções por status">
+        @for (item of executionStatuses; track item.status) {
+          <button type="button" [attr.data-status]="item.status" [attr.aria-pressed]="executionFilter() === item.status"
+            (click)="executionFilter.set(executionFilter() === item.status ? null : item.status)">
+            <span>{{ item.label }}</span>
+            <strong>{{ totals[item.status] }}</strong>
+          </button>
+        }
+      </div>
       <ng-container [ngTemplateOutlet]="executionHistory" [ngTemplateOutletContext]="{ $implicit: data }" />
     }
     @case ('agenda') {
-      <div class="info-strip">
-        <span>Agendamentos avulsos podem executar o Cypress localmente. As frequências diária e semanal ficam como planejamento.</span>
-      </div>
-      <div class="workspace-columns">
-        <section class="panel workspace-panel">
-          <h2>Novo agendamento</h2>
+      <div class="schedule-layout">
+        <section id="schedule-editor" class="panel workspace-panel schedule-editor" aria-labelledby="new-schedule-title" [hidden]="!scheduleEditorOpen()">
+          <h2 id="new-schedule-title">Novo agendamento</h2>
           <form class="stacked-form" #scheduleForm="ngForm" (ngSubmit)="scheduleForm.valid && createSchedule()">
-            <label class="field">
-              <span>Módulo <span class="required-mark" aria-hidden="true">*</span></span>
-              <select name="module" required [disabled]="saving()" [ngModel]="scheduleModuleId()"
-                (ngModelChange)="selectScheduleModule($event)">
-                <option [ngValue]="null">Selecione o módulo</option>
-                @for (module of screenModules(); track module.id) {
-                  <option [ngValue]="module.id">{{ module.name }}</option>
-                }
-              </select>
-            </label>
-            @if (scheduleModule(); as module) {
-              <label class="field">
-                <span>Menu</span>
-                <select name="menu" [disabled]="saving()" [ngModel]="scheduleMenu()" (ngModelChange)="scheduleMenu.set($event)">
-                  <option [ngValue]="null">Todos os menus de {{ module.name }}</option>
-                  @for (menu of scheduleMenus(); track menu.name) {
-                    <option [ngValue]="menu.name">{{ menu.name }}</option>
-                  }
-                </select>
-              </label>
-              <fieldset class="screen-choices">
-                <legend>Telas <span class="required-mark" aria-hidden="true">*</span></legend>
-                <p class="muted" aria-live="polite">{{ scheduleScreenIds().length }} selecionada(s) neste módulo</p>
-                <div class="screen-choice-list">
-                  @for (menu of visibleScheduleMenus(); track menu.name) {
-                    <section class="screen-choice-group" [attr.aria-label]="menu.name">
-                      <h3>{{ menu.name }}</h3>
-                      @for (screen of menu.screens; track screen.id) {
-                        <label class="screen-choice">
-                          <input #choice type="checkbox" [checked]="scheduleScreenIds().includes(screen.id)"
-                            [disabled]="saving()" (change)="toggleScheduleScreen(screen.id, choice.checked)">
-                          <span>{{ screen.name }}</span>
-                        </label>
+            <section class="schedule-section" aria-labelledby="schedule-scope-title">
+              <h3 id="schedule-scope-title">Escopo dos testes</h3>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Módulo <span class="required-mark" aria-hidden="true">*</span></span>
+                  <select name="module" required [disabled]="saving()" [ngModel]="scheduleModuleId()"
+                    (ngModelChange)="selectScheduleModule($event)">
+                    <option [ngValue]="null">Selecione o módulo</option>
+                    @for (module of screenModules(); track module.id) {
+                      <option [ngValue]="module.id">{{ module.name }}</option>
+                    }
+                  </select>
+                </label>
+                @if (scheduleModule(); as module) {
+                  <label class="field">
+                    <span>Menu</span>
+                    <select name="menu" [disabled]="saving()" [ngModel]="scheduleMenu()" (ngModelChange)="scheduleMenu.set($event)">
+                      <option [ngValue]="null">Todos os menus de {{ module.name }}</option>
+                      @for (menu of scheduleMenus(); track menu.name) {
+                        <option [ngValue]="menu.name">{{ menu.name }}</option>
                       }
-                    </section>
+                    </select>
+                  </label>
+                }
+              </div>
+              @if (scheduleModule()) {
+                <fieldset class="screen-choices">
+                  <legend>Telas <span class="required-mark" aria-hidden="true">*</span></legend>
+                  <p class="muted" aria-live="polite">{{ scheduleScreenIds().length }} selecionada(s) neste módulo</p>
+                  <div class="screen-choice-list">
+                    @for (menu of visibleScheduleMenus(); track menu.name) {
+                      <section class="screen-choice-group" [attr.aria-label]="menu.name">
+                        <h3>{{ menu.name }}</h3>
+                        @for (screen of menu.screens; track screen.id) {
+                          <label class="screen-choice">
+                            <input #choice type="checkbox" [checked]="scheduleScreenIds().includes(screen.id)"
+                              [disabled]="saving()" (change)="toggleScheduleScreen(screen.id, choice.checked)">
+                            <span>{{ screen.name }}</span>
+                          </label>
+                        }
+                      </section>
+                    }
+                  </div>
+                </fieldset>
+              }
+            </section>
+
+            <section class="schedule-section" aria-labelledby="schedule-timing-title">
+              <h3 id="schedule-timing-title">Horário e navegador</h3>
+              <div class="form-grid schedule-time-fields">
+                <label class="field">
+                  <span>Data e hora local <span class="required-mark" aria-hidden="true">*</span></span>
+                  <input name="date" type="datetime-local" [(ngModel)]="scheduleDate" [disabled]="saving()" required>
+                </label>
+                <label class="field">
+                  <span>Frequência</span>
+                  <select name="recurrence" [(ngModel)]="scheduleRecurrence" [disabled]="saving()">
+                    <option value="ONCE">Uma vez</option>
+                    <option value="DAILY">Diária</option>
+                    <option value="WEEKLY">Semanal</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Navegador</span>
+                  <select name="browser" [(ngModel)]="scheduleBrowser" [disabled]="saving()">
+                    @for (browser of browsers; track browser) {
+                      <option [ngValue]="browser">{{ browserNames[browser] }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+              <p class="field-note">Selecione Uma vez para executar o Cypress. As opções diária e semanal registram o planejamento.</p>
+            </section>
+
+            <section class="schedule-section" aria-labelledby="schedule-report-title">
+              <h3 id="schedule-report-title">Tarefas do Jira e relatórios</h3>
+              <div class="form-grid jira-fields">
+                <div>
+                  <label class="field">
+                    <span>Jira do Dev @if (needsDevJiraLink()) { <span class="required-mark" aria-hidden="true">*</span> }</span>
+                    <input name="devJiraIssue" type="text" [(ngModel)]="devJiraIssue" #devField="ngModel" [required]="needsDevJiraLink()"
+                      [disabled]="saving()" [attr.aria-invalid]="devField.touched && !!devJiraIssue.trim() && !jiraUrl(devJiraIssue) ? 'true' : null"
+                      aria-describedby="dev-jira-hint" placeholder="Chave ou link" maxlength="250" spellcheck="false">
+                  </label>
+                  <p id="dev-jira-hint" class="field-note">
+                    @if (devField.touched && devJiraIssue.trim() && !jiraUrl(devJiraIssue)) {
+                      <span class="status-error">Informe uma chave ou link válido do Jira da Evolog.</span>
+                    } @else {
+                      Recebe os PDFs e o comentário quando Publicar no Jira estiver marcado.
+                    }
+                  </p>
+                </div>
+                <div>
+                  <label class="field">
+                    <span>Jira do QA</span>
+                    <input name="qaJiraIssue" type="text" [(ngModel)]="qaJiraIssue" #qaField="ngModel"
+                      [disabled]="saving()" [attr.aria-invalid]="qaField.touched && !!qaJiraIssue.trim() && !jiraUrl(qaJiraIssue) ? 'true' : null"
+                      aria-describedby="qa-jira-hint" placeholder="Chave ou link" maxlength="250" spellcheck="false">
+                  </label>
+                  <p id="qa-jira-hint" class="field-note">
+                    @if (qaField.touched && qaJiraIssue.trim() && !jiraUrl(qaJiraIssue)) {
+                      <span class="status-error">Informe uma chave ou link válido do Jira da Evolog.</span>
+                    } @else {
+                      Opcional. Aparece no PDF de falhas.
+                    }
+                  </p>
+                </div>
+              </div>
+              <fieldset class="screen-choices">
+                <legend>Destinos do relatório</legend>
+                <p class="muted">Os destinos selecionados recebem os relatórios de execuções avulsas.</p>
+                <div class="destination-options">
+                  @for (destination of destinations; track destination) {
+                    <label class="screen-choice">
+                      <input #destinationChoice type="checkbox" [value]="destination"
+                        [checked]="selectedDestinations().includes(destination)" [disabled]="saving()"
+                        (change)="toggleDestination(destination, destinationChoice.checked)">
+                      <span>{{ destinationNames[destination] }}</span>
+                    </label>
                   }
                 </div>
               </fieldset>
-            }
-            <label class="field">
-              <span>Data e hora local</span>
-              <input name="date" type="datetime-local" [(ngModel)]="scheduleDate" required>
-            </label>
-            <label class="field">
-              <span>Frequência</span>
-              <select name="recurrence" [(ngModel)]="scheduleRecurrence">
-                <option value="ONCE">Uma vez</option>
-                <option value="DAILY">Diária</option>
-                <option value="WEEKLY">Semanal</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>Navegador</span>
-              <select name="browser" [(ngModel)]="scheduleBrowser" [disabled]="saving()">
-                @for (browser of browsers; track browser) {
-                  <option [ngValue]="browser">{{ browserNames[browser] }}</option>
-                }
-              </select>
-            </label>
-            <fieldset class="screen-choices">
-              <legend>Destinos do relatório</legend>
-              <p class="muted">Marque os destinos desejados. Deixe em branco para não enviar.</p>
-              @for (destination of destinations; track destination) {
-                <label class="screen-choice">
-                  <input #destinationChoice type="checkbox" [value]="destination"
-                    [checked]="selectedDestinations().includes(destination)" [disabled]="saving()"
-                    (change)="toggleDestination(destination, destinationChoice.checked)">
-                  <span>{{ destinationNames[destination] }}</span>
-                </label>
-              }
-            </fieldset>
-            @if (needsJiraLink()) {
-              <label class="field">
-                <span>Link da tarefa do Jira</span>
-                <input name="reportJiraUrl" type="url" [(ngModel)]="reportJiraUrl" required
-                  placeholder="https://evolog.atlassian.net/browse/EVOLOG-12345">
-              </label>
-            }
-            <button mat-flat-button type="submit" [disabled]="saving() || loading() || !scheduleDate || !scheduleScreenIds().length || (needsJiraLink() && !reportJiraUrl.trim())">{{ saving() ? 'Salvando…' : 'Registrar agendamento' }}</button>
+            </section>
+
+            <div class="schedule-submit">
+              <button mat-flat-button type="submit"
+                [disabled]="saving() || loading() || !scheduleDate || !scheduleScreenIds().length || ((needsDevJiraLink() || !!devJiraIssue.trim()) && !jiraUrl(devJiraIssue)) || (!!qaJiraIssue.trim() && !jiraUrl(qaJiraIssue))">
+                {{ saving() ? 'Salvando…' : 'Registrar agendamento' }}
+              </button>
+            </div>
           </form>
         </section>
         <div class="schedule-panels">
-          <ng-container [ngTemplateOutlet]="executionHistory" [ngTemplateOutletContext]="{ $implicit: data }" />
           <section class="panel workspace-panel" aria-labelledby="registered-schedules-title">
-            <h2 id="registered-schedules-title">Horários registrados <span class="record-count">{{ data.schedules.length }}</span></h2>
+            <h2 id="registered-schedules-title">Agendamentos atuais <span class="record-count">{{ currentSchedules().length }}</span></h2>
             <ul class="record-list">
-              @for (schedule of data.schedules; track schedule.id) {
-                <li class="record">
+              @for (schedule of currentSchedules(); track schedule.id) {
+                <li class="record schedule-record">
                   <div>
                     <h3>{{ scheduleLabel(schedule) }}</h3>
                     @if (scheduleScreens(schedule); as screens) { <p>{{ screens }}</p> }
                     <p><time [attr.datetime]="schedule.startAt">{{ schedule.startAt | date:'dd/MM/yyyy HH:mm' }}</time> · {{ recurrenceNames[schedule.recurrence] }}</p>
                     <p>{{ browserNames[schedule.browser] || browserNames.CHROME }} · {{ scheduleDestinations(schedule) }}</p>
+                    <div class="schedule-task-links">
+                      @if (schedule.reportJiraUrl; as url) {
+                        <a class="inline-link" [href]="url" target="_blank" rel="noopener noreferrer">Dev · {{ url.split('/')[4] }}</a>
+                      }
+                      @if (schedule.reportQaJiraUrl; as url) {
+                        <a class="inline-link" [href]="url" target="_blank" rel="noopener noreferrer">QA · {{ url.split('/')[4] }}</a>
+                      }
+                    </div>
                   </div>
                   <button mat-button type="button" class="danger-action" [disabled]="saving() || loading()"
                     aria-haspopup="dialog" (click)="removeSchedule(schedule)" [attr.aria-label]="'Remover agendamento de ' + scheduleLabel(schedule)">Remover</button>
                 </li>
               } @empty {
-                <li class="inner-empty"><h3>Nenhum horário registrado</h3><p>Use o formulário para planejar uma execução.</p></li>
+                <li class="inner-empty">Nenhum agendamento atual.</li>
               }
             </ul>
           </section>
+          <ng-container [ngTemplateOutlet]="executionHistory" [ngTemplateOutletContext]="{ $implicit: data }" />
         </div>
       </div>
     }
-    @case ('documentacao') {
-      <section class="panel workspace-panel">
-        <h2>Requisitos do projeto</h2>
-        <form class="stacked-form" (ngSubmit)="analyze()">
-          <label class="field">
-            <span>Requisitos, um por linha</span>
-            <textarea name="document" [(ngModel)]="documentText" (ngModelChange)="analyzedText.set(null)"
-              maxlength="20000" rows="6" placeholder="Ex. O usuário deve conseguir entrar pela tela de Login."></textarea>
-          </label>
-          <button mat-flat-button type="submit" [disabled]="!documentText.trim() || saving() || loading()">Analisar documentação</button>
-        </form>
-      </section>
-      @if (analyzedText() !== null) {
-        <section class="panel workspace-panel document-results">
-          <h2>Correspondências no catálogo</h2>
-          <p class="muted">A análise compara termos dos requisitos com os nomes das telas e dos testes. Revise as sugestões.</p>
-          <ul class="record-list">
-            @for (requirement of requirements(); track $index) {
-              <li class="record">
-                <div>
-                  <h3>{{ requirement.text }}</h3>
-                  @if (requirement.candidate) { <p>Possível teste: {{ requirement.candidate.name }}</p> }
-                  @else if (requirement.screen) { <p>Tela sugerida: {{ requirement.screen.name }}</p> }
-                  @else { <p>Nenhuma tela correspondente.</p> }
-                </div>
-                @if (requirement.candidate) {
-                  <span class="state-tag">Revisar</span>
-                } @else {
-                  <button mat-stroked-button type="button" (click)="createTest(requirement)" [disabled]="saving() || loading()">Criar teste</button>
-                }
-              </li>
-            } @empty {
-              <li class="inner-empty">Informe pelo menos um requisito.</li>
-            }
-          </ul>
-        </section>
-      }
-    }
     @case ('telas') {
-      <div class="section-toolbar">
-        <h2>Mapa de telas <span class="record-count">{{ visibleScreenCount() }}</span></h2>
-        <div class="screen-tools">
+      @if (screenModules().length) {
+        <section class="panel screen-toolbar" aria-label="Filtros e visualização">
+          <label class="field module-filter">
+            <span>Filtrar por módulo</span>
+            <select [ngModel]="screenModuleFilter()" (ngModelChange)="screenModuleFilter.set($event)">
+              <option [ngValue]="null">Todos os módulos</option>
+              @for (module of screenModules(); track module.id) {
+                <option [ngValue]="module.id">{{ module.name }}</option>
+              }
+            </select>
+          </label>
+          <p class="muted screen-total" aria-live="polite">{{ visibleScreenCount() }} {{ visibleScreenCount() === 1 ? 'tela' : 'telas' }}</p>
           <div class="view-switch" role="group" aria-label="Visualização das telas">
             <button type="button" aria-label="Ver em lista" title="Lista" [attr.aria-pressed]="screenView() === 'lista'"
               (click)="screenView.set('lista')"><span class="list-view-icon" aria-hidden="true"></span></button>
             <button type="button" aria-label="Ver em grade" title="Grade" [attr.aria-pressed]="screenView() === 'grade'"
               (click)="screenView.set('grade')"><span class="grid-view-icon" aria-hidden="true"></span></button>
           </div>
-        </div>
-      </div>
-      @if (screenModules().length) {
-        <label class="field filters module-filter">
-          <span>Filtrar por módulo</span>
-          <select [ngModel]="screenModuleFilter()" (ngModelChange)="screenModuleFilter.set($event)">
-            <option [ngValue]="null">Todos os módulos</option>
-            @for (module of screenModules(); track module.id) {
-              <option [ngValue]="module.id">{{ module.name }}</option>
-            }
-          </select>
-        </label>
+        </section>
       }
       <div class="screen-groups">
         @for (module of visibleScreenModules(); track module.id) {
@@ -235,10 +273,14 @@
               @for (screen of module.screens; track screen.id) {
                 <a class="screen-card" routerLink="/testes" [queryParams]="{ tela: screen.id }"
                    [attr.aria-label]="'Consultar testes de ' + screen.name">
+                  @let count = testsPerScreen().get(screen.id) ?? 0;
                   <div class="screen-card-body">
-                    <h4>{{ screen.name }}</h4>
-                    <code>{{ screen.route || screen.sourceDirectory }}</code>
-                    <p>{{ testsPerScreen().get(screen.id) ?? 0 }} teste(s)</p>
+                    <span class="feature-icon" aria-hidden="true"><span class="nav-icon screen-icon"></span></span>
+                    <div class="screen-card-name">
+                      <h4>{{ screen.name }}</h4>
+                      @if (screen.route || screen.sourceDirectory; as path) { <code>{{ path }}</code> }
+                    </div>
+                    <span class="state-tag tag-neutral">{{ count }} {{ count === 1 ? 'teste' : 'testes' }}</span>
                   </div>
                 </a>
               }

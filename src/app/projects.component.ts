@@ -8,7 +8,7 @@ import { CypressCatalog, errorMessage, HubApi } from './hub-api';
 @Component({
   imports: [MatButtonModule, RouterLink],
   template: `
-    <section class="page-heading">
+    <section class="page-heading" [class.workflow-heading]="integrations">
       <div>
         <h1>{{ integrations ? 'Integrações' : 'Projeto' }}</h1>
         <p>{{ integrations ? 'Sincronize os arquivos Cypress da pasta local.' : 'Consulte o catálogo e a configuração do evologCypress.' }}</p>
@@ -23,37 +23,59 @@ import { CypressCatalog, errorMessage, HubApi } from './hub-api';
       @if (!catalog()) { <button mat-stroked-button type="button" (click)="refresh()">Tentar novamente</button> }
     }
     @if (catalog(); as data) {
-      <section class="panel workspace-panel">
-        <div class="panel-heading">
-          <h2>{{ data.project.name }}</h2>
-          <span class="state-tag">{{ data.configured ? 'Pasta local configurada' : 'Configuração pendente' }}</span>
+      @if (integrations) {
+        <div class="integration-layout">
+          <section class="panel integration-source" aria-labelledby="cypress-source-title">
+            <div class="integration-header">
+              <span class="feature-icon" aria-hidden="true"><span class="nav-icon connection-icon"></span></span>
+              <div>
+                <h2 id="cypress-source-title">Repositório Cypress</h2>
+                <p class="muted">{{ data.project.name }}</p>
+              </div>
+              <span class="state-tag" [class.tag-success]="data.configured">{{ data.configured ? 'Pasta local configurada' : 'Configuração pendente' }}</span>
+            </div>
+            @if (data.configured) {
+              <p class="integration-description">Importe os specs de <code>cypress/e2e</code> e organize as telas pelas pastas do repositório.</p>
+            } @else {
+              <p class="integration-description">Defina <code>CYPRESS_PROJECT_DIR</code> no ambiente do backend e reinicie a API.</p>
+            }
+            <div class="actions">
+              <button mat-flat-button type="button" (click)="sync()" [disabled]="!data.configured || syncing()">
+                {{ syncing() ? 'Sincronizando…' : 'Sincronizar catálogo' }}
+              </button>
+              <a mat-stroked-button routerLink="/testes">Abrir casos de teste</a>
+            </div>
+          </section>
+          <section class="panel integration-catalog" aria-labelledby="integration-catalog-title">
+            <h2 id="integration-catalog-title">Catálogo importado</h2>
+            <dl class="catalog-metrics">
+              <div><dt>Specs disponíveis</dt><dd>{{ data.specs }}</dd></div>
+              <div><dt>Telas catalogadas</dt><dd>{{ data.screens }}</dd></div>
+            </dl>
+            <a mat-stroked-button routerLink="/telas">Ver telas do catálogo</a>
+          </section>
         </div>
-        <dl class="project-summary">
-          <div><dt>Origem</dt><dd>Repositório Cypress local</dd></div>
-          <div><dt>Specs disponíveis</dt><dd>{{ data.specs }}</dd></div>
-          <div><dt>Telas catalogadas</dt><dd>{{ data.screens }}</dd></div>
-        </dl>
-        @if (integrations) {
-          @if (!data.configured) {
-            <p class="muted">Defina <code>CYPRESS_PROJECT_DIR</code> no ambiente do backend e reinicie a API.</p>
-          } @else {
-            <p class="muted">A sincronização importa os specs em <code>cypress/e2e</code> e agrupa as telas pelas pastas do repositório.</p>
-          }
-          <div class="actions">
-            <button mat-flat-button type="button" (click)="sync()" [disabled]="!data.configured || syncing()">
-              {{ syncing() ? 'Sincronizando…' : 'Sincronizar catálogo' }}
-            </button>
-            <a mat-stroked-button routerLink="/testes">Abrir casos de teste</a>
+        @if (synced()) {
+          <p class="notice success-notice sync-result" role="status">Catálogo atualizado com {{ data.specs }} specs disponíveis.</p>
+        }
+      } @else {
+        <section class="panel workspace-panel">
+          <div class="panel-heading">
+            <h2>{{ data.project.name }}</h2>
+            <span class="state-tag">{{ data.configured ? 'Pasta local configurada' : 'Configuração pendente' }}</span>
           </div>
-          @if (synced()) { <p class="notice success-notice sync-result" role="status">Catálogo atualizado com {{ data.specs }} specs disponíveis.</p> }
-        } @else {
+          <dl class="project-summary">
+            <div><dt>Origem</dt><dd>Repositório Cypress local</dd></div>
+            <div><dt>Specs disponíveis</dt><dd>{{ data.specs }}</dd></div>
+            <div><dt>Telas catalogadas</dt><dd>{{ data.screens }}</dd></div>
+          </dl>
           <div class="actions">
             <a mat-flat-button routerLink="/testes">Abrir casos de teste</a>
             <a mat-stroked-button routerLink="/telas">Ver telas</a>
             <a mat-stroked-button routerLink="/integracoes">Configurar integração</a>
           </div>
-        }
-      </section>
+        </section>
+      }
     }
   `,
 })

@@ -32,6 +32,7 @@ export class TestCasesComponent {
 
   readonly modules = computed(() => groupScreens(this.screens()));
   readonly moduleScreens = computed(() => this.modules().find(({ id }) => id === this.moduleId())?.screens ?? []);
+  readonly selectedScreen = computed(() => this.moduleScreens().find(({ id }) => id === this.screenId()));
   readonly visibleTests = computed(() => {
     const query = this.search().trim().toLocaleLowerCase('pt-BR');
     return this.tests().filter((test) =>

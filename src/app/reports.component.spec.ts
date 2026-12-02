@@ -48,5 +48,11 @@ it('exibe somente PDFs na grade e abre a prévia e o download do relatório esco
   expect(dialog?.querySelector('h2')?.textContent).toBe('Outro relatório.PDF');
   expect(dialog?.querySelector('hub-pdf-report-preview')?.getAttribute('data-url')).toBe(url + '/older-id');
   expect(dialog?.querySelector('a[download]')?.getAttribute('href')).toBe(url + '/older-id?download=true');
+  const search = view.querySelector<HTMLInputElement>('input[type="search"]')!;
+  search.value = 'relatorio';
+  search.dispatchEvent(new Event('input'));
+  fixture.detectChanges();
+  expect(view.querySelectorAll('.report-grid .report-card')).toHaveLength(1);
+  expect(view.querySelector('.report-card strong')?.textContent).toBe('Outro relatório.PDF');
   http.verify();
 });

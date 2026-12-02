@@ -20,7 +20,7 @@ npm.cmd start
 
 Inicie o projeto irmão `cypress-hub-backend` na porta 3000 e abra [Cypress Hub](http://localhost:4200). O **Dashboard** apresenta a saúde da API, os specs e as telas do projeto evologCypress.
 
-No menu lateral, use **Integrações** para importar a pasta local configurada no backend. **Casos de teste**, **Telas**, **Documentação** e **Agendamentos** trabalham sobre o catálogo do evologCypress. **Execuções** mostra o andamento e os resultados das execuções locais agendadas.
+No menu lateral, use **Integrações** para importar a pasta local configurada no backend. **Casos de teste**, **Telas** e **Agendamentos** trabalham sobre o catálogo do evologCypress. **Execuções** mostra o andamento e os resultados das execuções locais agendadas.
 
 Em **Relatórios**, a grade mostra os PDFs de `cypress/relatorios`, incluindo os gerados em execuções manuais. Clique no cartão para visualizar o PDF ou use **Baixar PDF** no cartão ou na visualização.
 
@@ -44,4 +44,4 @@ npm.cmd run build
 npm.cmd test
 ```
 
-O build produz `dist/cypress-hub-frontend/browser`. Os testes Angular/Vitest com jsdom simulam respostas HTTP e verificam os indicadores, o fluxo de sincronização e as sugestões de requisitos. Para o teste com API e PostgreSQL reais, consulte `docs/INTEGRACAO-EVOLOG.md` no repositório do backend.
+O build produz `dist/cypress-hub-frontend/browser`. Os testes Angular/Vitest com jsdom simulam respostas HTTP e verificam os indicadores, o fluxo de sincronização e os agendamentos. Para o teste com API e PostgreSQL reais, consulte `docs/INTEGRACAO-EVOLOG.md` no repositório do backend.

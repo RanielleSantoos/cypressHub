@@ -74,10 +74,6 @@ export class HubApi {
     return this.http.post(this.workspaceUrl(projectId) + '/screens', screen, this.options);
   }
 
-  createTest(projectId: string, test: { name: string; screenId?: string }) {
-    return this.http.post(this.workspaceUrl(projectId) + '/tests', test, this.options);
-  }
-
   createSchedule(projectId: string, schedule: CreateSchedule) {
     return this.http.post(this.workspaceUrl(projectId) + '/schedules', schedule, this.options);
   }

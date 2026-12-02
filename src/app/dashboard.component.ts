@@ -4,18 +4,22 @@ import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { finalize, interval } from 'rxjs';
 import { CypressCatalog, errorMessage, HubApi } from './hub-api';
-import { ExecutionListComponent } from './workspace/execution-list.component';
+import { RunHistoryComponent } from './workspace/run-history.component';
 import { Workspace } from './workspace/workspace.models';
 
 @Component({
-  imports: [ExecutionListComponent, MatButtonModule, RouterLink],
+  imports: [RunHistoryComponent, MatButtonModule, RouterLink],
   template: `
-    <section class="page-heading">
+    <section class="page-heading workflow-heading">
       <div>
         <h1>Dashboard</h1>
         <p>Catálogo e operação do projeto evologCypress.</p>
       </div>
-      <a mat-flat-button routerLink="/integracoes">Abrir Integrações</a>
+      <div class="dashboard-actions">
+        <button mat-stroked-button type="button" (click)="refresh()"
+          [disabled]="health() === 'checking' || catalogLoading()">Atualizar indicadores</button>
+        <a mat-flat-button routerLink="/agendamentos">Abrir Agendamentos</a>
+      </div>
     </section>
 
     <div class="metric-grid" aria-label="Indicadores do projeto">
@@ -43,22 +47,18 @@ import { Workspace } from './workspace/workspace.models';
 
     <section class="panel recent-projects">
       <div class="panel-heading">
-        <h2>Últimas execuções</h2>
+        <h2>Histórico de execuções</h2>
         <a mat-stroked-button routerLink="/execucoes">Ver execuções</a>
       </div>
       @if (executionError()) {
         <p class="notice error-notice" role="alert">{{ executionError() }}</p>
       }
       @if (executionWorkspace(); as workspace) {
-        <hub-execution-list [workspace]="workspace" [limit]="5" />
+        <hub-run-history [workspace]="workspace" />
       } @else if (catalogLoading() || executionsLoading()) {
         <p class="inner-empty" role="status">Carregando execuções…</p>
       }
     </section>
-    <div class="mt-4">
-      <button mat-stroked-button type="button" (click)="refresh()"
-        [disabled]="health() === 'checking' || catalogLoading()">Atualizar indicadores</button>
-    </div>
   `,
 })
 export class DashboardComponent {
