@@ -28,6 +28,8 @@ Em **Relatórios**, a grade mostra os PDFs de `cypress/relatorios`, incluindo os
 
 ## Configuração e testes
 
+Abra [a prévia do login](http://localhost:4200/login) ou selecione **Login** no menu. A tela é visual e funciona sem a API. Os botões de entrada e recuperação exibem mensagens de prévia.
+
 O build de desenvolvimento lê a URL pública de `src/environments/environment.development.ts`. O build padrão usa `/api` na mesma origem da aplicação. Em um servidor estático, configure fallback para `index.html` nas rotas Angular e encaminhamento de `/api` para o backend. O frontend não recebe segredos.
 
 No Git Bash:

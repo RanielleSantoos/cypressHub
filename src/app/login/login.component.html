@@ -1,0 +1,53 @@
+<main class="login">
+  <div class="artwork" aria-hidden="true">
+    <div class="network">
+      <span class="orbit outer"></span>
+      <span class="orbit middle"></span>
+      <span class="orbit inner"></span>
+      <span class="branch upper-left"><span></span></span>
+      <span class="branch top"><span></span></span>
+      <span class="branch upper-right"><span></span></span>
+      <span class="branch lower-right"><span></span></span>
+      <span class="branch lower-left"><span></span></span>
+      <span class="network-mark"><span class="leaf"></span></span>
+    </div>
+    <span class="foliage tall"></span>
+    <span class="foliage left"></span>
+    <span class="foliage right"></span>
+  </div>
+
+  <section class="login-panel" aria-labelledby="login-title">
+    <div class="login-content">
+      <h1 class="sr-only" id="login-title">Login do Cypress Hub</h1>
+      <span class="brand-logo login-brand" aria-hidden="true">
+        <span class="brand-asset"></span>
+      </span>
+
+      <p class="login-intro">Entre com sua <strong>conta corporativa</strong></p>
+
+      <form class="login-form" (submit)="submit($event)">
+        <label for="login-email">E-mail</label>
+        <input id="login-email" type="email" autocomplete="username" placeholder="Digite aqui" required>
+
+        <label for="login-password">Senha</label>
+        <div class="password-field">
+          <input id="login-password" [type]="passwordVisible() ? 'text' : 'password'"
+            autocomplete="current-password" placeholder="Digite aqui" required>
+          <button class="password-toggle" type="button" aria-label="Mostrar senha"
+            [attr.aria-pressed]="passwordVisible()" (click)="togglePassword()">
+            <span class="eye" [class.eye-visible]="passwordVisible()" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <button class="recovery" type="button" (click)="recoverPassword()">Esqueci minha senha</button>
+        <button class="submit" type="submit">Entrar</button>
+        <p class="feedback" role="status">{{ feedback() }}</p>
+      </form>
+
+      <footer>
+        <p>EVOLOG © {{ year }} - Todos os direitos reservados</p>
+        <a routerLink="/"><span aria-hidden="true">←</span> Voltar ao Dashboard</a>
+      </footer>
+    </div>
+  </section>
+</main>
