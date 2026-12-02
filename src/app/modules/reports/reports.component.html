@@ -1,0 +1,74 @@
+<section class="page-heading">
+  <div>
+    <h1>Relatórios</h1>
+    <p>PDFs do evologCypress, incluindo os de execuções manuais.</p>
+  </div>
+  <button mat-stroked-button type="button" (click)="refresh()" [disabled]="loading()">
+    {{ loading() ? 'Atualizando…' : error() ? 'Tentar novamente' : 'Atualizar' }}
+  </button>
+</section>
+
+@if (error()) {
+  <p class="notice error-notice" role="alert">{{ error() }}</p>
+}
+
+@if (reports().length) {
+  <section class="panel report-library" aria-label="Relatórios disponíveis" [attr.aria-busy]="loading()">
+    <div class="report-tools">
+      <label class="field report-search">
+        Buscar relatório
+        <input #search type="search" [value]="query()" (input)="query.set(search.value)" placeholder="Nome do PDF ou da pasta">
+      </label>
+      <p class="report-count" role="status">
+        {{ query().trim() ? visibleReports().length + ' de ' : '' }}{{ reports().length }} {{ reports().length === 1 ? 'relatório' : 'relatórios' }}
+      </p>
+    </div>
+
+    @if (visibleReports().length) {
+      <div class="report-columns" aria-hidden="true">
+        <span>Arquivo</span>
+        <span>Atualizado em ↓</span>
+        <span>Ações</span>
+      </div>
+      <ul class="report-list">
+        @for (report of visibleReports(); track report.id) {
+          @let split = report.path.lastIndexOf('/');
+          <li class="report-row">
+            <div class="report-file">
+              <span class="pdf-mark" aria-hidden="true">PDF</span>
+              <div class="report-details">
+                <strong>{{ report.path.slice(split + 1) }}</strong>
+                @if (split >= 0) {
+                  <span class="report-folder">{{ report.path.slice(0, split) }}</span>
+                }
+              </div>
+            </div>
+            <div class="report-updated">
+              <span class="updated-label">Atualizado em</span>
+              <time [attr.datetime]="report.updatedAt">{{ report.updatedAt | date:'dd/MM/yyyy' }} às {{ report.updatedAt | date:'HH:mm' }}</time>
+            </div>
+            <div class="report-actions">
+              <button mat-stroked-button type="button" aria-haspopup="dialog" (click)="open(report)"
+                [attr.aria-label]="'Visualizar PDF ' + report.path">Visualizar</button>
+              <a mat-button [href]="api.reportDownloadUrl(report.id)" download
+                [attr.aria-label]="'Baixar PDF ' + report.path">Baixar PDF</a>
+            </div>
+          </li>
+        }
+      </ul>
+    } @else {
+      <div class="inner-empty report-no-results">
+        <h2>Nenhum PDF encontrado</h2>
+        <p>Confira o nome do arquivo ou da pasta.</p>
+        <button mat-stroked-button type="button" (click)="query.set(''); search.focus()">Limpar busca</button>
+      </div>
+    }
+  </section>
+} @else if (loading()) {
+  <p class="panel inner-empty" role="status">Carregando relatórios…</p>
+} @else if (!error()) {
+  <section class="panel inner-empty">
+    <h2>Nenhum relatório disponível</h2>
+    <p>Os PDFs da pasta <code>cypress/relatorios</code> aparecem aqui.</p>
+  </section>
+}

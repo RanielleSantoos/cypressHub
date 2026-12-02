@@ -1,7 +1,7 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { MatTooltip } from '@angular/material/tooltip';
-import { ReportDeliveryStatus, Schedule, scheduleBrowserNames, ScheduleRunStatus, Workspace } from './workspace.models';
+import { ReportDeliveryStatus, Schedule, scheduleBrowserNames, ScheduleRunStatus, Workspace } from '../../models/workspace.models';
 
 @Component({
   selector: 'hub-execution-list',

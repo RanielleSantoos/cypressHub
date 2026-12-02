@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { expect, it } from 'vitest';
-import { environment } from '../environments/environment';
+import { environment } from '../../../environments/environment';
 import { DashboardComponent } from './dashboard.component';
 
 it('mostra os indicadores e abre os detalhes da execução selecionada no gráfico', () => {

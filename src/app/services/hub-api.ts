@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { environment } from '../environments/environment';
-import { CreateSchedule, Schedule, Screen, TestCase, Workspace } from './workspace/workspace.models';
+import { environment } from '../../environments/environment';
+import { CreateSchedule, Schedule, Screen, TestCase, Workspace } from '../models/workspace.models';
 
 export interface CypressCatalog {
   project: { id: string; name: string };

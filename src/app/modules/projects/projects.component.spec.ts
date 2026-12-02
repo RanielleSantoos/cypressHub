@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
-import { environment } from '../environments/environment';
+import { environment } from '../../../environments/environment';
 import { ProjectsComponent } from './projects.component';
 
 const url = environment.apiBaseUrl + '/cypress';

@@ -6,9 +6,9 @@ import { TestBed } from '@angular/core/testing';
 import { MatTooltipHarness } from '@angular/material/tooltip/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
-import { environment } from '../../environments/environment';
+import { environment } from '../../../environments/environment';
 import { WorkspaceComponent } from './workspace.component';
-import { Schedule } from './workspace.models';
+import { Schedule, TestCase } from '../../models/workspace.models';
 
 const apiUrl = environment.apiBaseUrl;
 const project = { id: 'project', name: 'evologCypress' };
@@ -19,7 +19,7 @@ const screens = [
   { id: 'driver', name: 'Motoristas', sourceDirectory: 'cypress/e2e/modTracking/Cadastros/motoristas', route: null },
 ];
 
-function setup(section: 'agenda' | 'execucoes' | 'telas', schedules: Schedule[] = []) {
+function setup(section: 'agenda' | 'execucoes' | 'telas', schedules: Schedule[] = [], tests: TestCase[] = []) {
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
@@ -29,12 +29,24 @@ function setup(section: 'agenda' | 'execucoes' | 'telas', schedules: Schedule[] 
   const fixture = TestBed.createComponent(WorkspaceComponent);
   const http = TestBed.inject(HttpTestingController);
   http.expectOne(apiUrl + '/cypress').flush({ project });
-  http.expectOne(workspaceUrl).flush({ screens, tests: [], schedules });
+  http.expectOne(workspaceUrl).flush({ screens, tests, schedules });
   fixture.detectChanges();
   return { fixture, http };
 }
 
 describe('Exploração de telas e agendamentos', () => {
+  it('soma os casos das specs de todas as abas no cartão da tela', () => {
+    const dir = screens[0].sourceDirectory;
+    const { fixture, http } = setup('telas', [], [
+      { id: 'inbound', name: 'Entrada', screenId: 'loads', specPath: dir + '/inbound.cy.js', specAvailable: true, caseCount: 7 },
+      { id: 'outbound', name: 'Saída', screenId: 'loads', specPath: dir + '/outbound.cy.js', specAvailable: true, caseCount: 11 },
+      { id: 'archived', name: 'Arquivada', screenId: 'loads', specPath: dir + '/old.cy.js', specAvailable: false, caseCount: 5 },
+    ]);
+    const view: HTMLElement = fixture.nativeElement;
+    expect(view.querySelector('[aria-label="Consultar testes de Cargas"] .state-tag')?.textContent).toContain('18 testes');
+    http.verify();
+  });
+
   it('exibe o mapa sem cadastro manual e mantém o filtro ao alternar lista e grade', () => {
     const { fixture, http } = setup('telas');
     const view: HTMLElement = fixture.nativeElement;

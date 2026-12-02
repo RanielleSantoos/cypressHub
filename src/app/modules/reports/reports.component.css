@@ -1,0 +1,89 @@
+.report-library {
+  --report-columns: minmax(0, 1fr) 9.25rem 13.5rem;
+  container-type: inline-size;
+  padding: 0;
+}
+
+.report-tools {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding: 16px 20px;
+}
+
+.report-search { flex: 1 1 250px; max-width: 420px; }
+.report-count { padding-block: 8px; color: var(--muted); font-size: .875rem; }
+
+.report-columns, .report-row {
+  display: grid;
+  grid-template-columns: var(--report-columns);
+  align-items: center;
+  gap: 14px;
+  padding-inline: 20px;
+}
+
+.report-columns {
+  padding-block: 9px;
+  border-block: 1px solid var(--line);
+  background: var(--table-heading);
+  font-size: .8125rem;
+  font-weight: 650;
+}
+
+.report-columns > :last-child { text-align: end; }
+.report-row { padding-block: 12px; }
+.report-row + .report-row { border-block-start: 1px solid var(--line); }
+.report-row:focus-within { background: var(--subtle); }
+
+.report-file {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.pdf-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 38px;
+  border-radius: var(--control-radius);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: .6875rem;
+  font-weight: 750;
+}
+
+.report-details { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.report-details strong { font-size: .9375rem; font-weight: 650; }
+.report-folder, .report-updated { color: var(--muted); font-size: .8125rem; }
+.report-updated time { font-variant-numeric: tabular-nums; }
+.updated-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.report-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
+.report-no-results { border-block-start: 1px solid var(--line); }
+.report-no-results button { margin-top: 14px; }
+
+@container (max-width: 620px) {
+  .report-tools { align-items: start; padding-inline: 14px; }
+  .report-search { max-width: none; }
+  .report-count { padding-block: 0; }
+  .report-columns { display: none; }
+  .report-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding-inline: 14px;
+  }
+  .report-row:first-child { border-block-start: 1px solid var(--line); }
+  .report-actions { justify-content: flex-start; }
+  .updated-label { position: static; width: auto; height: auto; clip-path: none; margin-inline-end: .25em; }
+}

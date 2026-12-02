@@ -7,10 +7,10 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize, interval, Observable, Subscription } from 'rxjs';
-import { errorMessage, HubApi } from '../hub-api';
-import { ExecutionListComponent } from './execution-list.component';
-import { groupScreenMenus, groupScreens } from './screen-groups';
-import { Recurrence, ReportDestination, Schedule, ScheduleBrowser, scheduleBrowserNames, ScheduleRunStatus, Workspace } from './workspace.models';
+import { errorMessage, HubApi } from '../../services/hub-api';
+import { ExecutionListComponent } from '../../components/execution-list/execution-list.component';
+import { groupScreenMenus, groupScreens } from '../../shared/utils/screen-groups';
+import { Recurrence, ReportDestination, Schedule, ScheduleBrowser, scheduleBrowserNames, ScheduleRunStatus, Workspace } from '../../models/workspace.models';
 
 type Section = 'agenda' | 'execucoes' | 'telas';
 
@@ -97,9 +97,12 @@ export class WorkspaceComponent {
     return this.scheduleMenus().filter((menu) => !filter || menu.name === filter);
   });
   readonly testsPerScreen = computed(() => {
-    const counts = new Map<string, number>();
+    const counts = new Map<string, number | null>();
     for (const test of this.workspace()?.tests ?? []) {
-      if (test.screenId) counts.set(test.screenId, (counts.get(test.screenId) ?? 0) + 1);
+      if (!test.screenId || (test.specPath && !test.specAvailable)) continue;
+      const previous = counts.get(test.screenId);
+      const count = test.specPath ? (test.caseCount ?? null) : 1;
+      counts.set(test.screenId, previous === null || count === null ? null : (previous ?? 0) + count);
     }
     return counts;
   });

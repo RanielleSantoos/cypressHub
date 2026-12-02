@@ -1,8 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, input, signal } from '@angular/core';
 import { MatTooltip } from '@angular/material/tooltip';
-import { ExecutionListComponent } from './execution-list.component';
-import { ScheduleRunStatus, Workspace } from './workspace.models';
+import { ExecutionListComponent } from '../execution-list/execution-list.component';
+import { ScheduleRunStatus, Workspace } from '../../models/workspace.models';
 
 type RunStatus = Exclude<ScheduleRunStatus, 'PENDING'>;
 type ChartRun = { id: string; date: string; status: RunStatus; duration: number | null };

@@ -287,14 +287,16 @@
               @for (screen of module.screens; track screen.id) {
                 <a class="screen-card" routerLink="/testes" [queryParams]="{ tela: screen.id }"
                    [attr.aria-label]="'Consultar testes de ' + screen.name">
-                  @let count = testsPerScreen().get(screen.id) ?? 0;
+                  @let count = testsPerScreen().get(screen.id);
                   <div class="screen-card-body">
                     <span class="feature-icon" aria-hidden="true"><span class="nav-icon screen-icon"></span></span>
                     <div class="screen-card-name">
                       <h4>{{ screen.name }}</h4>
                       @if (screen.route || screen.sourceDirectory; as path) { <code>{{ path }}</code> }
                     </div>
-                    <span class="state-tag tag-neutral">{{ count }} {{ count === 1 ? 'teste' : 'testes' }}</span>
+                    <span class="state-tag tag-neutral">
+                      @if (count === null) { Contagem indisponível } @else { {{ count ?? 0 }} {{ count === 1 ? 'teste' : 'testes' }} }
+                    </span>
                   </div>
                 </a>
               }

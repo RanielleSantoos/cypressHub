@@ -3,9 +3,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { finalize, interval } from 'rxjs';
-import { CypressCatalog, errorMessage, HubApi } from './hub-api';
-import { RunDurationComponent } from './workspace/run-duration.component';
-import { Workspace } from './workspace/workspace.models';
+import { CypressCatalog, errorMessage, HubApi } from '../../services/hub-api';
+import { RunDurationComponent } from '../../components/run-duration/run-duration.component';
+import { Workspace } from '../../models/workspace.models';
 
 @Component({
   imports: [RunDurationComponent, MatButtonModule, RouterLink],

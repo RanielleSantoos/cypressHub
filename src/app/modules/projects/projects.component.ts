@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
-import { CypressCatalog, errorMessage, HubApi } from './hub-api';
+import { CypressCatalog, errorMessage, HubApi } from '../../services/hub-api';
 
 @Component({
   imports: [MatButtonModule, RouterLink],

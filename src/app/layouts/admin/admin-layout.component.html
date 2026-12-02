@@ -1,0 +1,58 @@
+<a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
+<div class="workspace" [class.sidebar-docked]="sidebarDocked()" (keydown.escape)="menuOpen.set(false)">
+  <header class="workspace-bar">
+    <button class="menu-toggle" type="button" aria-controls="menu-principal" [attr.aria-expanded]="menuOpen()"
+      (click)="menuOpen.update(toggle)"><span aria-hidden="true">☰</span> Menu</button>
+    <a class="brand" routerLink="/" aria-label="Cypress Hub, página inicial" (click)="menuOpen.set(false)">
+      <span class="brand-logo" aria-hidden="true">
+        <span class="brand-asset"></span>
+        <span class="brand-lettering"></span>
+      </span>
+    </a>
+    <button class="desktop-menu-toggle" type="button" aria-controls="menu-principal"
+      [attr.aria-expanded]="!sidebarDocked()"
+      [attr.aria-label]="sidebarDocked() ? 'Expandir barra lateral' : 'Recolher barra lateral'"
+      [attr.title]="sidebarDocked() ? 'Expandir barra lateral' : 'Recolher barra lateral'"
+      (click)="sidebarDocked.update(toggle)">
+      <span class="sidebar-toggle-icon" aria-hidden="true"></span>
+    </button>
+    <button class="theme-toggle" type="button" (click)="toggleTheme()" [attr.aria-pressed]="dark()">
+      <span aria-hidden="true">☾</span> Tema escuro
+    </button>
+  </header>
+
+  @if (menuOpen()) {
+    <button class="menu-backdrop" type="button" aria-label="Fechar menu" (click)="menuOpen.set(false)"></button>
+  }
+  <aside id="menu-principal" class="sidebar" [class.sidebar-open]="menuOpen()">
+    <nav aria-label="Navegação principal">
+      @for (item of primaryLinks; track item.path) {
+        <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page"
+          [attr.title]="sidebarDocked() ? item.label : null"
+          [routerLinkActiveOptions]="activeOptions" (click)="menuOpen.set(false)">
+          <span class="nav-icon" [class]="item.icon" aria-hidden="true"></span>
+          <span class="nav-link-label">{{ item.label }}</span>
+        </a>
+      }
+      <div class="nav-group" role="group" aria-labelledby="automation-label">
+        <p id="automation-label" class="nav-label">Automação</p>
+        @for (item of workspaceLinks; track item.path) {
+          <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page"
+            [attr.title]="sidebarDocked() ? item.label : null"
+            [routerLinkActiveOptions]="activeOptions" (click)="menuOpen.set(false)">
+            <span class="nav-icon" [class]="item.icon" aria-hidden="true"></span>
+            <span class="nav-link-label">{{ item.label }}</span>
+          </a>
+        }
+      </div>
+      <div class="nav-group" role="group" aria-labelledby="account-label">
+        <p id="account-label" class="nav-label">Conta</p>
+        <a routerLink="/login" [attr.title]="sidebarDocked() ? 'Login' : null">
+          <span class="nav-icon login-icon" aria-hidden="true"></span>
+          <span class="nav-link-label">Login</span>
+        </a>
+      </div>
+    </nav>
+  </aside>
+  <main id="conteudo" tabindex="-1" class="content"><router-outlet /></main>
+</div>

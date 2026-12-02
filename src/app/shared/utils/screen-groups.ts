@@ -1,4 +1,4 @@
-import { Screen } from './workspace.models';
+import { Screen } from '../../models/workspace.models';
 
 export interface ScreenModule {
   id: string;

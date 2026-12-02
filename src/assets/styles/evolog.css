@@ -1,0 +1,25 @@
+:root {
+  --hub-font: Roboto, "Segoe UI", Arial, sans-serif;
+  --hub-mono: "JetBrains Mono", Consolas, monospace;
+  --bg: light-dark(#e6e6e6, #121214);
+  --surface: light-dark(#fff, #1a1a1e);
+  --subtle: light-dark(#f6f6f6, #242428);
+  --ink: light-dark(#333, #f2f2f4);
+  --muted: light-dark(#616161, #b9b9bf);
+  --line: light-dark(#dedede, #3b3b42);
+  --field-line: light-dark(#929292, #77777e);
+  --accent: #f58233;
+  --accent-hover: #f9b485;
+  --accent-ink: #351a0a;
+  --accent-text: light-dark(#9e410b, #ffad79);
+  --accent-soft: light-dark(#fef1e7, #442b1e);
+  --focus: var(--accent-text);
+  --error: light-dark(#932f31, #ffacab);
+  --error-soft: light-dark(#fff0f0, #472a2b);
+  --success: light-dark(#13664b, #91e6bc);
+  --success-soft: light-dark(#e3f5ec, #214436);
+  --control-radius: 8px;
+  --chrome-shadow: 0 2px 8px light-dark(#0002, #0006);
+  --panel-shadow: 0 1px 3px light-dark(#00000012, #0004);
+  --table-heading: light-dark(#f1f1f1, #2a2a30);
+}

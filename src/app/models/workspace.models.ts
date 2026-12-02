@@ -11,6 +11,7 @@ export interface TestCase {
   screenId: string | null;
   specPath: string | null;
   specAvailable: boolean;
+  caseCount?: number | null;
 }
 
 export type Recurrence = 'ONCE' | 'DAILY' | 'WEEKLY';

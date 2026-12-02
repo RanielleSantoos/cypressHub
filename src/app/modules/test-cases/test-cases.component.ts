@@ -4,9 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize, Subscription, switchMap } from 'rxjs';
-import { errorMessage, HubApi } from '../hub-api';
-import { groupScreens, screenMenu } from './screen-groups';
-import { Screen, TestCase } from './workspace.models';
+import { errorMessage, HubApi } from '../../services/hub-api';
+import { groupScreens, screenMenu } from '../../shared/utils/screen-groups';
+import { Screen, TestCase } from '../../models/workspace.models';
 
 @Component({
   imports: [FormsModule, MatButtonModule, RouterLink],

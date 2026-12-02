@@ -22,13 +22,29 @@ Inicie o projeto irmão `cypress-hub-backend` na porta 3000 e abra [Cypress Hub]
 
 No menu lateral, use **Integrações** para importar a pasta local configurada no backend. **Casos de teste**, **Telas** e **Agendamentos** trabalham sobre o catálogo do evologCypress. **Execuções** mostra o andamento e os resultados das execuções locais agendadas.
 
-Em **Relatórios**, a grade mostra os PDFs de `cypress/relatorios`, incluindo os gerados em execuções manuais. Clique no cartão para visualizar o PDF ou use **Baixar PDF** no cartão ou na visualização.
+No desktop, o botão ao lado do logotipo recolhe a barra lateral e mantém os atalhos por ícone. Em telas menores, use **Menu** para abrir a navegação.
+
+Em **Relatórios**, busque PDFs de `cypress/relatorios` pelo nome do arquivo ou da pasta. Use **Visualizar** para abrir a prévia e **Baixar PDF** para baixar o arquivo pela lista ou pela prévia.
 
 **Casos de teste** exige um módulo e uma tela para consultar os casos. Em **Telas**, filtre por módulo e alterne entre lista e grade. Em **Agendamentos**, escolha um módulo e selecione telas entre os menus do módulo para registrar um horário.
 
-## Configuração e testes
-
 Abra [a prévia do login](http://localhost:4200/login) ou selecione **Login** no menu. A tela é visual e funciona sem a API. Os botões de entrada e recuperação exibem mensagens de prévia.
+
+## Estrutura do frontend
+
+A organização segue as áreas do ETMS 3.0 e usa Angular standalone. As rotas ficam em `src/app/app.routes.ts` e os provedores em `src/app/app.config.ts`.
+
+| Pasta em `src/` | Conteúdo |
+| --- | --- |
+| `app/account/` | Login e telas de conta |
+| `app/layouts/admin/` | Topo, navegação lateral e área de conteúdo |
+| `app/modules/` | Dashboard, Projetos, Casos de teste, Relatórios, Configurações e área de automação |
+| `app/components/` | Componentes de execução, gráfico de duração e visualizador de PDF |
+| `app/models/`, `app/services/` | Tipos de dados e comunicação com a API |
+| `app/shared/` | Funções reutilizadas entre módulos |
+| `assets/images/`, `assets/styles/` | Identidade do Cypress Hub e cores do tema EVOLOG |
+
+## Configuração e testes
 
 O build de desenvolvimento lê a URL pública de `src/environments/environment.development.ts`. O build padrão usa `/api` na mesma origem da aplicação. Em um servidor estático, configure fallback para `index.html` nas rotas Angular e encaminhamento de `/api` para o backend. O frontend não recebe segredos.
 
