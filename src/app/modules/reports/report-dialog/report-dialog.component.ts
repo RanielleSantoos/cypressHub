@@ -16,7 +16,7 @@ import { PdfReportPreviewComponent } from '../../../components/pdf-report-previe
       <a mat-stroked-button [href]="api.reportUrl(report.id)" target="_blank" rel="noopener noreferrer">
         Abrir em nova aba
       </a>
-      <a mat-flat-button [href]="api.reportDownloadUrl(report.id)" download>Baixar PDF</a>
+      <a mat-flat-button [href]="api.reportDownloadUrl(report.id)" [attr.download]="fileName">Baixar PDF</a>
     </mat-dialog-actions>
   `,
   styles: `
@@ -27,5 +27,5 @@ import { PdfReportPreviewComponent } from '../../../components/pdf-report-previe
 export class ReportDialogComponent {
   protected readonly report = inject<CypressReport>(MAT_DIALOG_DATA);
   protected readonly api = inject(HubApi);
-  protected readonly fileName = this.report.path.slice(this.report.path.lastIndexOf('/') + 1);
+  protected readonly fileName = this.report.filename ?? this.report.path.slice(this.report.path.lastIndexOf('/') + 1);
 }

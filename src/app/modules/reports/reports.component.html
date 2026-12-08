@@ -33,11 +33,12 @@
       <ul class="report-list">
         @for (report of visibleReports(); track report.id) {
           @let split = report.path.lastIndexOf('/');
+          @let filename = report.filename ?? report.path.slice(split + 1);
           <li class="report-row">
             <div class="report-file">
               <span class="pdf-mark" aria-hidden="true">PDF</span>
               <div class="report-details">
-                <strong>{{ report.path.slice(split + 1) }}</strong>
+                <strong>{{ filename }}</strong>
                 @if (split >= 0) {
                   <span class="report-folder">{{ report.path.slice(0, split) }}</span>
                 }
@@ -49,9 +50,9 @@
             </div>
             <div class="report-actions">
               <button mat-stroked-button type="button" aria-haspopup="dialog" (click)="open(report)"
-                [attr.aria-label]="'Visualizar PDF ' + report.path">Visualizar</button>
-              <a mat-button [href]="api.reportDownloadUrl(report.id)" download
-                [attr.aria-label]="'Baixar PDF ' + report.path">Baixar PDF</a>
+                [attr.aria-label]="'Visualizar PDF ' + filename">Visualizar</button>
+              <a mat-button [href]="api.reportDownloadUrl(report.id)" [attr.download]="filename"
+                [attr.aria-label]="'Baixar PDF ' + filename">Baixar PDF</a>
             </div>
           </li>
         }

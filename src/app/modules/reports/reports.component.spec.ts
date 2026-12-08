@@ -28,7 +28,7 @@ it('exibe somente PDFs, filtra por arquivo ou pasta e abre a prévia do relatór
   http.expectOne(url).flush([
     { id: 'html-id', path: 'index.html', updatedAt: '2026-11-18T13:00:00Z' },
     { id: 'pdf-id', path: 'Registro Inicial Carga.pdf', updatedAt: '2026-11-18T12:00:00Z' },
-    { id: 'older-id', path: 'Execuções manuais/Outro relatório.PDF', updatedAt: '2026-11-18T11:00:00Z' },
+    { id: 'older-id', path: 'Execuções manuais/Outro relatório - 172768cb-38fb (1).PDF', filename: 'Outro relatório.PDF', updatedAt: '2026-11-18T11:00:00Z' },
   ]);
   fixture.detectChanges();
   const view: HTMLElement = fixture.nativeElement;
@@ -50,6 +50,7 @@ it('exibe somente PDFs, filtra por arquivo ou pasta e abre a prévia do relatór
   expect(dialog?.querySelector('h2')?.textContent).toBe('Outro relatório.PDF');
   expect(dialog?.querySelector('hub-pdf-report-preview')?.getAttribute('data-url')).toBe(url + '/older-id');
   expect(dialog?.querySelector('a[download]')?.getAttribute('href')).toBe(url + '/older-id?download=true');
+  expect(dialog?.querySelector('a[download]')?.getAttribute('download')).toBe('Outro relatório.PDF');
   dialog?.querySelector<HTMLButtonElement>('button[mat-dialog-close]')?.click();
   TestBed.tick();
 

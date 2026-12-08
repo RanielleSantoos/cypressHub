@@ -13,6 +13,7 @@ export interface CypressCatalog {
 export interface CypressReport {
   id: string;
   path: string;
+  filename?: string;
   updatedAt: string;
 }
 

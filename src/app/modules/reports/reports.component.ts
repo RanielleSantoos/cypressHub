@@ -21,8 +21,8 @@ export class ReportsComponent {
   readonly query = signal('');
   readonly visibleReports = computed(() => {
     const search = this.query().trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{M}/gu, '');
-    return this.reports().filter(({ path }) =>
-      path.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{M}/gu, '').includes(search));
+    return this.reports().filter(({ filename, path }) => [filename ?? '', path].some((value) =>
+      value.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{M}/gu, '').includes(search)));
   });
   readonly loading = signal(false);
   readonly error = signal('');
