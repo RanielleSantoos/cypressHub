@@ -1,5 +1,9 @@
-import { Component, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router, RouterLink } from '@angular/router';
+import { finalize } from 'rxjs';
+import { errorMessage } from '../../services/hub-api';
+import { HubAuth } from '../../services/hub-auth';
 
 @Component({
   selector: 'hub-login',
@@ -8,20 +12,48 @@ import { RouterLink } from '@angular/router';
   styleUrl: './login.component.css',
 })
 export class LoginComponent {
+  private readonly router = inject(Router);
+  private readonly destroy = inject(DestroyRef);
+  readonly auth = inject(HubAuth);
+
   readonly year = new Date().getFullYear();
   readonly passwordVisible = signal(false);
   readonly feedback = signal('');
+  readonly pending = signal(false);
+
+  constructor() {
+    this.auth.session().pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: ({ mode, authenticated }) => {
+        if (authenticated) void this.router.navigateByUrl('/');
+        if (mode === 'local') this.feedback.set('Login corporativo desativado neste ambiente.');
+      },
+      error: (error: unknown) => this.feedback.set(errorMessage(error, 'Não foi possível consultar a sessão.')),
+    });
+  }
 
   togglePassword(): void {
     this.passwordVisible.update(visible => !visible);
   }
 
-  submit(event: Event): void {
+  submit(event: Event, email: HTMLInputElement, password: HTMLInputElement): void {
     event.preventDefault();
-    this.feedback.set('A autenticação estará disponível em uma próxima etapa.');
+    if (this.pending() || this.auth.mode() !== 'evolog') return;
+
+    this.feedback.set('');
+    this.pending.set(true);
+    this.auth.login(email.value, password.value).pipe(
+      takeUntilDestroyed(this.destroy),
+      finalize(() => this.pending.set(false)),
+    ).subscribe({
+      next: () => {
+        password.value = '';
+        void this.router.navigateByUrl('/');
+      },
+      error: (error: unknown) => this.feedback.set(errorMessage(error, 'Não foi possível entrar.')),
+    });
   }
 
   recoverPassword(): void {
-    this.feedback.set('A recuperação de senha estará disponível em uma próxima etapa.');
+    this.feedback.set('Recupere sua senha pelo canal corporativo do Evolog.');
   }
 }

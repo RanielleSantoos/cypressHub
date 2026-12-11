@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { AdminLayoutComponent } from './layouts/admin/admin-layout.component';
+import { requireHubSession } from './services/hub-auth';
 
 const projectPage = () => import('./modules/projects/projects.component').then(module => module.ProjectsComponent);
 const workspacePage = () => import('./modules/workspace/workspace.component').then(module => module.WorkspaceComponent);
@@ -24,6 +25,6 @@ const workspaceRoutes: Routes = [
 
 export const routes: Routes = [
   { path: 'login', title: 'Login | Cypress Hub', loadComponent: () => import('./account/login/login.component').then(module => module.LoginComponent) },
-  { path: '', component: AdminLayoutComponent, children: workspaceRoutes },
+  { path: '', component: AdminLayoutComponent, canActivateChild: [requireHubSession], children: workspaceRoutes },
   { path: '**', redirectTo: '' },
 ];

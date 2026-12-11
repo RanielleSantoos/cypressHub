@@ -66,7 +66,7 @@ export class PdfReportPreviewComponent {
       void import('pdfjs-dist').then(async ({ getDocument, GlobalWorkerOptions }) => {
         if (!active) return;
         GlobalWorkerOptions.workerSrc = new URL('assets/pdfjs/pdf.worker.min.mjs', this.dom.baseURI).href;
-        task = getDocument({ url, disableRange: true });
+        task = getDocument({ url, disableRange: true, withCredentials: true });
         const pdf = await task.promise;
         if (active) this.pdf.set(pdf);
       }).catch(() => {

@@ -1,11 +1,22 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { expect, it } from 'vitest';
+import { beforeEach, expect, it } from 'vitest';
+import { environment } from '../../../environments/environment';
+import { hubSessionInterceptor } from '../../services/hub-auth';
 import { LoginComponent } from './login.component';
 
+beforeEach(() => {
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), provideHttpClient(withInterceptors([hubSessionInterceptor])), provideHttpClientTesting()],
+  });
+});
+
 it('permite mostrar e ocultar a senha', () => {
-  TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const fixture = TestBed.createComponent(LoginComponent);
+  TestBed.inject(HttpTestingController).expectOne(environment.apiBaseUrl + '/auth/session')
+    .flush({ mode: 'local', authenticated: false });
   fixture.detectChanges();
 
   const view: HTMLElement = fixture.nativeElement;
@@ -24,9 +35,10 @@ it('permite mostrar e ocultar a senha', () => {
   expect(toggle.getAttribute('aria-pressed')).toBe('false');
 });
 
-it('mantém as ações de entrada e recuperação na própria prévia', () => {
-  TestBed.configureTestingModule({ providers: [provideRouter([])] });
+it('desativa autenticação corporativa no modo local', () => {
   const fixture = TestBed.createComponent(LoginComponent);
+  const http = TestBed.inject(HttpTestingController);
+  http.expectOne(environment.apiBaseUrl + '/auth/session').flush({ mode: 'local', authenticated: false });
   fixture.detectChanges();
 
   const view: HTMLElement = fixture.nativeElement;
@@ -35,9 +47,33 @@ it('mantém as ações de entrada e recuperação na própria prévia', () => {
   view.querySelector('form')!.dispatchEvent(submit);
   fixture.detectChanges();
   expect(submit.defaultPrevented).toBe(true);
-  expect(status.textContent).toContain('A autenticação estará disponível');
+  expect(status.textContent).toContain('Login corporativo desativado');
+  expect(view.querySelector<HTMLButtonElement>('.submit')?.disabled).toBe(true);
+  http.expectNone(environment.apiBaseUrl + '/auth/login');
 
   view.querySelector<HTMLButtonElement>('.recovery')!.click();
   fixture.detectChanges();
-  expect(status.textContent).toContain('A recuperação de senha estará disponível');
+  expect(status.textContent).toContain('canal corporativo do Evolog');
+});
+
+it('envia as credenciais à API e exibe a recusa do login', () => {
+  const fixture = TestBed.createComponent(LoginComponent);
+  const http = TestBed.inject(HttpTestingController);
+  http.expectOne(environment.apiBaseUrl + '/auth/session').flush({ mode: 'evolog', authenticated: false });
+  fixture.detectChanges();
+
+  const view: HTMLElement = fixture.nativeElement;
+  view.querySelector<HTMLInputElement>('#login-email')!.value = 'qa@example.test';
+  view.querySelector<HTMLInputElement>('#login-password')!.value = 'senha-de-teste';
+  view.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  fixture.detectChanges();
+
+  const request = http.expectOne(environment.apiBaseUrl + '/auth/login');
+  expect(request.request.method).toBe('POST');
+  expect(request.request.withCredentials).toBe(true);
+  expect(request.request.body).toEqual({ email: 'qa@example.test', password: 'senha-de-teste' });
+  expect(view.querySelector<HTMLButtonElement>('.submit')?.disabled).toBe(true);
+  request.flush({ messages: ['Credenciais inválidas.'] }, { status: 401, statusText: 'Unauthorized' });
+  fixture.detectChanges();
+  expect(view.querySelector('[role="status"]')?.textContent).toContain('Credenciais inválidas.');
 });

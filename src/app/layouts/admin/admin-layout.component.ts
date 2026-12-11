@@ -1,6 +1,9 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
-import { IsActiveMatchOptions, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { IsActiveMatchOptions, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { finalize } from 'rxjs';
+import { errorMessage } from '../../services/hub-api';
+import { HubAuth } from '../../services/hub-auth';
 
 const activeOptions: IsActiveMatchOptions = {
   paths: 'exact', queryParams: 'ignored', matrixParams: 'ignored', fragment: 'ignored',
@@ -13,6 +16,10 @@ const activeOptions: IsActiveMatchOptions = {
 })
 export class AdminLayoutComponent {
   private readonly document = inject(DOCUMENT);
+  private readonly router = inject(Router);
+  readonly auth = inject(HubAuth);
+  readonly logoutError = signal('');
+  readonly signingOut = signal(false);
 
   readonly menuOpen = signal(false);
   readonly sidebarDocked = signal(false);
@@ -40,5 +47,15 @@ export class AdminLayoutComponent {
   toggleTheme(): void {
     this.dark.update(this.toggle);
     this.document.documentElement.dataset['theme'] = this.dark() ? 'dark' : 'light';
+  }
+
+  logout(): void {
+    if (this.signingOut()) return;
+    this.signingOut.set(true);
+    this.logoutError.set('');
+    this.auth.logout().pipe(finalize(() => this.signingOut.set(false))).subscribe({
+      next: () => void this.router.navigate(['/login']),
+      error: (error: unknown) => this.logoutError.set(errorMessage(error, 'Não foi possível encerrar a sessão.')),
+    });
   }
 }

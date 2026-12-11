@@ -47,10 +47,19 @@
       </div>
       <div class="nav-group" role="group" aria-labelledby="account-label">
         <p id="account-label" class="nav-label">Conta</p>
-        <a routerLink="/login" [attr.title]="sidebarDocked() ? 'Login' : null">
-          <span class="nav-icon login-icon" aria-hidden="true"></span>
-          <span class="nav-link-label">Login</span>
-        </a>
+        @if (auth.mode() === 'evolog') {
+          <button class="theme-toggle" type="button" (click)="logout()" [disabled]="signingOut()">
+            {{ signingOut() ? 'Saindo…' : 'Sair' }}
+          </button>
+          @if (logoutError()) {
+            <p role="alert">{{ logoutError() }}</p>
+          }
+        } @else {
+          <a routerLink="/login" [attr.title]="sidebarDocked() ? 'Login' : null">
+            <span class="nav-icon login-icon" aria-hidden="true"></span>
+            <span class="nav-link-label">Login</span>
+          </a>
+        }
       </div>
     </nav>
   </aside>

@@ -25,14 +25,14 @@
 
       <p class="login-intro">Entre com sua <strong>conta corporativa</strong></p>
 
-      <form class="login-form" (submit)="submit($event)">
+      <form class="login-form" (submit)="submit($event, email, password)">
         <label for="login-email">E-mail</label>
-        <input id="login-email" type="email" autocomplete="username" placeholder="Digite aqui" required>
+        <input #email id="login-email" type="email" autocomplete="username" placeholder="Digite aqui" maxlength="254" required>
 
         <label for="login-password">Senha</label>
         <div class="password-field">
-          <input id="login-password" [type]="passwordVisible() ? 'text' : 'password'"
-            autocomplete="current-password" placeholder="Digite aqui" required>
+          <input #password id="login-password" [type]="passwordVisible() ? 'text' : 'password'"
+            autocomplete="current-password" placeholder="Digite aqui" maxlength="1024" required>
           <button class="password-toggle" type="button" aria-label="Mostrar senha"
             [attr.aria-pressed]="passwordVisible()" (click)="togglePassword()">
             <span class="eye" [class.eye-visible]="passwordVisible()" aria-hidden="true"></span>
@@ -40,13 +40,17 @@
         </div>
 
         <button class="recovery" type="button" (click)="recoverPassword()">Esqueci minha senha</button>
-        <button class="submit" type="submit">Entrar</button>
+        <button class="submit" type="submit" [disabled]="pending() || auth.mode() !== 'evolog'">
+          {{ pending() ? 'Entrando…' : 'Entrar' }}
+        </button>
         <p class="feedback" role="status">{{ feedback() }}</p>
       </form>
 
       <footer>
         <p>EVOLOG © {{ year }} - Todos os direitos reservados</p>
-        <a routerLink="/"><span aria-hidden="true">←</span> Voltar ao Dashboard</a>
+        @if (auth.mode() === 'local') {
+          <a routerLink="/"><span aria-hidden="true">←</span> Voltar ao Dashboard</a>
+        }
       </footer>
     </div>
   </section>
