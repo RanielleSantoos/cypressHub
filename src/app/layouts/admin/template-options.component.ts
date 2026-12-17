@@ -38,14 +38,6 @@ export class TemplateOptionsComponent {
   readonly dark = signal(this.document.documentElement.dataset['theme'] === 'dark' ||
     (!this.document.documentElement.dataset['theme'] && !!this.document.defaultView?.matchMedia?.('(prefers-color-scheme: dark)').matches));
 
-  constructor() {
-    const saved = this.document.defaultView?.localStorage.getItem('DSTEMA');
-    if (saved === 'D' || saved === 'L') {
-      this.dark.set(saved === 'D');
-      this.document.documentElement.dataset['theme'] = this.dark() ? 'dark' : 'light';
-    }
-  }
-
   async copyEmail(): Promise<void> {
     const email = this.auth.profile()?.email;
     if (!email) return;
@@ -60,6 +52,10 @@ export class TemplateOptionsComponent {
   toggleTheme(): void {
     this.dark.update(value => !value);
     this.document.documentElement.dataset['theme'] = this.dark() ? 'dark' : 'light';
-    this.document.defaultView?.localStorage.setItem('DSTEMA', this.dark() ? 'D' : 'L');
+    try {
+      this.document.defaultView?.localStorage.setItem('DSTEMA', this.dark() ? 'D' : 'L');
+    } catch {
+      // O tema permanece ativo nesta sessão mesmo se o navegador bloquear o armazenamento.
+    }
   }
 }

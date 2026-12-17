@@ -1,3 +1,4 @@
+import { AppComponent } from '../../app.component';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -11,6 +12,22 @@ beforeEach(() => {
   TestBed.configureTestingModule({
     providers: [provideRouter([]), provideHttpClient(withInterceptors([hubSessionInterceptor])), provideHttpClientTesting()],
   });
+});
+
+it.each([['D', 'dark'], ['L', 'light']])('aplica o tema %s antes de abrir o login', (saved, theme) => {
+  localStorage.setItem('DSTEMA', saved);
+  try {
+    TestBed.createComponent(AppComponent);
+    const fixture = TestBed.createComponent(LoginComponent);
+    TestBed.inject(HttpTestingController).expectOne(environment.apiBaseUrl + '/auth/session')
+      .flush({ mode: 'evolog', authenticated: false });
+    fixture.detectChanges();
+    expect(document.documentElement.dataset['theme']).toBe(theme);
+    expect(fixture.nativeElement.querySelector('.login-brand .brand-lettering')).not.toBeNull();
+  } finally {
+    localStorage.removeItem('DSTEMA');
+    delete document.documentElement.dataset['theme'];
+  }
 });
 
 it('permite mostrar e ocultar a senha', () => {
