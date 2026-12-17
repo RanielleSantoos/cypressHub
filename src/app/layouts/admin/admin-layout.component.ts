@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
+import { menuModes, MenuMode, TemplateOptionsComponent } from './template-options.component';
 import { IsActiveMatchOptions, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { finalize } from 'rxjs';
 import { errorMessage } from '../../services/hub-api';
@@ -11,8 +12,9 @@ const activeOptions: IsActiveMatchOptions = {
 
 @Component({
   selector: 'hub-admin-layout',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, TemplateOptionsComponent],
   templateUrl: './admin-layout.component.html',
+  styleUrl: './admin-layout.component.css',
 })
 export class AdminLayoutComponent {
   private readonly document = inject(DOCUMENT);
@@ -22,21 +24,15 @@ export class AdminLayoutComponent {
   readonly signingOut = signal(false);
 
   readonly menuOpen = signal(false);
-  readonly sidebarDocked = signal(false);
-  readonly dark = signal(this.document.documentElement.dataset['theme']
-    ? this.document.documentElement.dataset['theme'] === 'dark'
-    : (this.document.defaultView?.matchMedia('(prefers-color-scheme: dark)').matches ?? false));
+  private readonly savedMode = this.document.defaultView?.localStorage.getItem('hub.menuMode');
+  readonly mode = signal<MenuMode>(this.savedMode && Object.hasOwn(menuModes, this.savedMode)
+    ? this.savedMode as MenuMode : 'push');
+  readonly sidebarDocked = signal(this.mode() === 'dock' || this.mode() === 'over');
   readonly activeOptions = activeOptions;
   readonly toggle = (open: boolean) => !open;
 
-  readonly primaryLinks = [
-    { path: '/', label: 'Dashboard', icon: 'overview-icon' },
-    { path: '/projetos', label: 'evologCypress', icon: 'folder-icon' },
-  ];
-
   readonly workspaceLinks = [
-    { path: '/testes', label: 'Casos de teste', icon: 'test-icon' },
-    { path: '/telas', label: 'Telas', icon: 'screen-icon' },
+    { path: '/specs', label: 'Specs', icon: 'screen-icon' },
     { path: '/execucoes', label: 'Execuções', icon: 'play-icon' },
     { path: '/agendamentos', label: 'Agendamentos', icon: 'calendar-icon' },
     { path: '/relatorios', label: 'Relatórios', icon: 'report-icon' },
@@ -44,9 +40,16 @@ export class AdminLayoutComponent {
     { path: '/configuracoes', label: 'Configurações', icon: 'settings-icon' },
   ];
 
-  toggleTheme(): void {
-    this.dark.update(this.toggle);
-    this.document.documentElement.dataset['theme'] = this.dark() ? 'dark' : 'light';
+  saveMode(mode: MenuMode): void {
+    this.mode.set(mode);
+    this.sidebarDocked.set(mode === 'dock' || mode === 'over');
+    this.closeMenu();
+    this.document.defaultView?.localStorage.setItem('hub.menuMode', mode);
+  }
+
+  closeMenu(): void {
+    this.menuOpen.set(false);
+    if (this.mode() === 'over') this.sidebarDocked.set(true);
   }
 
   logout(): void {

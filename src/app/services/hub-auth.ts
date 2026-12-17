@@ -4,7 +4,7 @@ import { CanActivateChildFn, Router } from '@angular/router';
 import { catchError, map, of, tap, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 
-type Session = { mode: 'local' | 'evolog'; authenticated: boolean };
+type Session = { mode: 'local' | 'evolog'; authenticated: boolean; profile?: { name: string; email?: string } };
 const api = environment.apiBaseUrl;
 
 @Injectable({ providedIn: 'root' })
@@ -12,10 +12,15 @@ export class HubAuth {
   private readonly http = inject(HttpClient);
   private readonly modeState = signal<Session['mode'] | null>(null);
   readonly mode = this.modeState.asReadonly();
+  private readonly profileState = signal<Session['profile']>(undefined);
+  readonly profile = this.profileState.asReadonly();
 
   session() {
     return this.http.get<Session>(api + '/auth/session', { timeout: 8000 }).pipe(
-      tap(({ mode }) => this.modeState.set(mode)),
+      tap(({ mode, authenticated, profile }) => {
+        this.modeState.set(mode);
+        this.profileState.set(authenticated ? profile : undefined);
+      }),
     );
   }
 

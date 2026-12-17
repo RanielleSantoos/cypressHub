@@ -1,10 +1,14 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import { environment } from '../../../environments/environment';
-import { ProjectsComponent } from './projects.component';
+import { routes } from '../../app.routes';
+import { HubAuth } from '../../services/hub-auth';
+import { IntegrationsComponent } from './integrations.component';
 
 const url = environment.apiBaseUrl + '/cypress';
 const catalog = {
@@ -15,14 +19,30 @@ const catalog = {
 };
 
 describe('Integrações do evologCypress', () => {
-  it('sincroniza o catálogo da pasta configurada e apresenta a contagem real', () => {
+  it('abre o catálogo único pelos links antigos de projetos', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(), provideRouter(routes),
+        { provide: HubAuth, useValue: { session: () => of({ mode: 'local' }), mode: () => 'local', profile: () => undefined } },
+      ],
+    });
+    const harness = await RouterTestingHarness.create('/projetos');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(url).flush(catalog);
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/integracoes');
+    expect(harness.routeNativeElement?.querySelector('nav a[href="/projetos"]')).toBeNull();
+    expect(harness.routeNativeElement?.querySelector('.integration-header')?.textContent).toContain('evologCypress');
+    http.verify();
+  });
+
+  it('sincroniza o catálogo do evologCypress e apresenta a contagem real', () => {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
-        { provide: ActivatedRoute, useValue: { snapshot: { data: { integrations: true } } } },
       ],
     });
-    const fixture = TestBed.createComponent(ProjectsComponent);
+    const fixture = TestBed.createComponent(IntegrationsComponent);
     const http = TestBed.inject(HttpTestingController);
     http.expectOne({ method: 'GET', url }).flush(catalog);
     fixture.detectChanges();
@@ -40,10 +60,9 @@ describe('Integrações do evologCypress', () => {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
-        { provide: ActivatedRoute, useValue: { snapshot: { data: { integrations: true } } } },
       ],
     });
-    const fixture = TestBed.createComponent(ProjectsComponent);
+    const fixture = TestBed.createComponent(IntegrationsComponent);
     const http = TestBed.inject(HttpTestingController);
     http.expectOne({ method: 'GET', url }).flush({ ...catalog, configured: false });
     fixture.detectChanges();

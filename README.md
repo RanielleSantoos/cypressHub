@@ -20,7 +20,7 @@ npm.cmd start
 
 Inicie o projeto irmão `cypress-hub-backend` na porta 3000 e abra [Cypress Hub](http://localhost:4200). O **Dashboard** apresenta a saúde da API, os specs e as telas do projeto evologCypress.
 
-No menu lateral, use **Integrações** para sincronizar o projeto Cypress configurado no backend. **Casos de teste**, **Telas**, **Execuções** e **Agendamentos** trabalham sobre o catálogo do evologCypress.
+No menu lateral, use **Integrações** para sincronizar o projeto Cypress configurado no backend. **Specs**, **Execuções** e **Agendamentos** trabalham sobre o catálogo do evologCypress.
 
 Em **Execuções → Executar agora**, escolha o módulo, as telas e o navegador. Se precisar, configure os destinos dos relatórios. **Enviar para a fila** chama `POST /api/cypress/runs` e a lista atualiza o status automaticamente. O disparo usa o executor local ou remoto configurado no backend. Para programar uma execução futura, use **Agendamentos**.
 
@@ -28,7 +28,7 @@ No desktop, o botão ao lado do logotipo recolhe a barra lateral e mantém os at
 
 Em **Relatórios**, busque PDFs de `cypress/relatorios` pelo nome do arquivo ou da pasta. Use **Visualizar** para abrir a prévia e **Baixar PDF** para baixar o arquivo pela lista ou pela prévia.
 
-**Casos de teste** exige um módulo e uma tela para consultar os casos. Em **Telas**, filtre por módulo e alterne entre lista e grade. Em **Agendamentos**, escolha um módulo e selecione telas entre os menus do módulo para registrar um horário.
+Em **Specs**, busque por arquivo, caminho ou tela, filtre por módulo e disponibilidade e alterne entre lista e grade. Clique no arquivo para consultar os casos por nome, grupo ou linha. A leitura é estática e marca títulos dinâmicos que dependem da execução. Em ambiente remoto, atualize o servidor e o agente e sincronize o catálogo para carregar os nomes. Em **Agendamentos**, escolha um módulo e selecione telas entre os menus do módulo para registrar um horário.
 
 Em modo `evolog`, o Hub usa a sessão emitida pela API após o login corporativo. O modo `local` é destinado ao desenvolvimento em loopback.
 
@@ -40,7 +40,7 @@ A organização segue as áreas do ETMS 3.0 e usa Angular standalone. As rotas f
 | --- | --- |
 | `app/account/` | Login e telas de conta |
 | `app/layouts/admin/` | Topo, navegação lateral e área de conteúdo |
-| `app/modules/` | Dashboard, Projetos, Casos de teste, Relatórios, Configurações e área de automação |
+| `app/modules/` | Dashboard, Integrações, Specs, Relatórios, Configurações e área de automação |
 | `app/components/` | Componentes de execução, gráfico de duração e visualizador de PDF |
 | `app/models/`, `app/services/` | Tipos de dados e comunicação com a API |
 | `app/shared/` | Funções reutilizadas entre módulos |

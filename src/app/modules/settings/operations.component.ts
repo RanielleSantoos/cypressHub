@@ -8,18 +8,18 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
     <section class="page-heading workflow-heading">
       <div>
         <h1>{{ title }}</h1>
-        <p>Consulte as informações do ambiente {{ projectName }}.</p>
+        <p>Consulte as configurações do evologCypress.</p>
       </div>
     </section>
     <div class="settings-layout">
       <section class="panel settings-panel" aria-labelledby="project-settings-title">
         <div class="settings-header">
           <span class="feature-icon" aria-hidden="true"><span class="nav-icon folder-icon"></span></span>
-          <h2 id="project-settings-title">Projeto e catálogo</h2>
+          <h2 id="project-settings-title">Catálogo de testes</h2>
         </div>
         <dl class="settings-list">
-          <div><dt>Projeto ativo</dt><dd>{{ projectName }}</dd></div>
-          <div><dt>Origem do catálogo</dt><dd>Projeto Cypress configurado no backend</dd></div>
+          <div><dt>Repositório</dt><dd>evologCypress</dd></div>
+          <div><dt>Pasta de testes</dt><dd>cypress/e2e</dd></div>
         </dl>
         <a mat-stroked-button routerLink="/integracoes">Ver Integrações</a>
       </section>
@@ -40,5 +40,4 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 })
 export class OperationsComponent {
   readonly title = inject(ActivatedRoute).snapshot.data['title'] as string;
-  readonly projectName = 'evologCypress';
 }

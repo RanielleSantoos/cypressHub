@@ -1,0 +1,146 @@
+:host, .profile, .identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+:host { margin-inline-start: auto; }
+.tool, .avatar, .environment {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+}
+.environment {
+  width: auto;
+  min-width: 40px;
+  padding-inline: 6px;
+  background: #f6821f;
+  color: white;
+  font-size: 13px;
+  font-weight: 700;
+}
+.tool, .profile {
+  cursor: pointer;
+  color: light-dark(#505353, #d0d0d0);
+  transition: background-color .2s;
+}
+.tool { background: light-dark(#f4f4f4, #303033); }
+.tool:hover, .tool[aria-expanded="true"] { background: light-dark(#e8e8e8, #424246); }
+.icon {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: var(--symbol) center / contain no-repeat;
+}
+.bell { --symbol: url("../../../assets/images/bell.svg"); }
+.gear { --symbol: url("../../../assets/images/gear.svg"); }
+.moon { --symbol: url("../../../assets/images/moon.svg"); }
+.sun { --symbol: url("../../../assets/images/sun.svg"); }
+.chevron { --symbol: url("../../../assets/images/chevron-down.svg"); width: 12px; }
+.profile { padding: 4px 8px; border-radius: 8px; font-size: 14px; }
+.profile-name { max-width: 135px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); }
+.avatar {
+  width: 32px;
+  height: 32px;
+  position: relative;
+  border-radius: 50%;
+  background: var(--accent);
+  color: white;
+  font-size: 14px;
+  font-weight: 600;
+}
+.avatar::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #10b981;
+}
+.support { --symbol: url("../../../assets/images/arrow-up-right-from-square.svg"); }
+.sign-out { --symbol: url("../../../assets/images/right-from-bracket.svg"); }
+.copy-icon { --symbol: url("../../../assets/images/copy.svg"); }
+.check { --symbol: url("../../../assets/images/check.svg"); }
+.bell-off { --symbol: url("../../../assets/images/bell-slash.svg"); }
+.identity {
+  padding: 20px;
+  gap: 12px;
+  color: light-dark(#1f2937, white);
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.identity strong { font-weight: 600; }
+.identity .avatar {
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  font-size: 24px;
+  background: linear-gradient(135deg, #f58233, #ff9a56);
+}
+.identity .avatar::after { width: 12px; height: 12px; bottom: 2px; right: 2px; }
+.email-section {
+  padding: 12px 20px;
+  background: light-dark(#faf9f2, #3e3c2e);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.email {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: light-dark(#89845c, #efebc9);
+  font-size: 14px;
+}
+.copy .icon { width: 12px; height: 12px; }
+.divider { height: 1px; background: light-dark(#e5e7eb, #2e2e34); margin: 8px 0; }
+.support, .sign-out { width: 18px; margin-right: 12px; vertical-align: middle; }
+.support { color: light-dark(#6b7280, #b0b0b0); }
+.empty-notifications {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  font-size: 13px;
+  color: light-dark(#777, #b0b0b0);
+  text-align: center;
+}
+.bell-off { width: 25px; height: 22px; color: #c7c7c7; }
+.heading {
+  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  padding-block: 10px;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+.view-options { display: grid; gap: 2px; padding: 8px 6px; }
+.choice {
+  display: inline-block;
+  margin-right: 8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  vertical-align: middle;
+  border: 1px solid var(--field-line);
+}
+.selected { border: 1px solid #e56309; background: radial-gradient(circle, #e56309 49%, transparent 51%); }
+.settings-footer { padding: 8px 16px; border-top: 1px solid var(--line); }
+@media (max-width: 850px) {
+  .profile-name { display: none; }
+  :host, .profile { gap: 5px; }
+}
+@media (max-width: 580px) {
+  .chevron, .environment { display: none; }
+  .profile { padding: 0; }
+  .tool { width: 35px; height: 35px; }
+  :host { gap: 3px; }
+}

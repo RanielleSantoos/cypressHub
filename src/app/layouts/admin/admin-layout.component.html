@@ -1,9 +1,9 @@
 <a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
-<div class="workspace" [class.sidebar-docked]="sidebarDocked()" (keydown.escape)="menuOpen.set(false)">
+<div class="workspace" [class.sidebar-docked]="sidebarDocked()" [attr.data-mode]="mode()" (keydown.escape)="closeMenu()">
   <header class="workspace-bar">
     <button class="menu-toggle" type="button" aria-controls="menu-principal" [attr.aria-expanded]="menuOpen()"
       (click)="menuOpen.update(toggle)"><span aria-hidden="true">☰</span> Menu</button>
-    <a class="brand" routerLink="/" aria-label="Cypress Hub, página inicial" (click)="menuOpen.set(false)">
+    <a class="brand" routerLink="/" aria-label="Cypress Hub, página inicial" (click)="closeMenu()">
       <span class="brand-logo" aria-hidden="true">
         <span class="brand-asset"></span>
         <span class="brand-lettering"></span>
@@ -16,30 +16,30 @@
       (click)="sidebarDocked.update(toggle)">
       <span class="sidebar-toggle-icon" aria-hidden="true"></span>
     </button>
-    <button class="theme-toggle" type="button" (click)="toggleTheme()" [attr.aria-pressed]="dark()">
-      <span aria-hidden="true">☾</span> Tema escuro
-    </button>
+    <app-template-options [mode]="mode()" (modeChange)="saveMode($event)" (click)="closeMenu()"
+      [signingOut]="signingOut()" (signOut)="logout()" />
   </header>
 
+  @if (mode() === 'over' && !sidebarDocked()) {
+    <button class="desktop-backdrop" type="button" aria-label="Fechar menu" (click)="closeMenu()"></button>
+  }
   @if (menuOpen()) {
-    <button class="menu-backdrop" type="button" aria-label="Fechar menu" (click)="menuOpen.set(false)"></button>
+    <button class="menu-backdrop" type="button" aria-label="Fechar menu" (click)="closeMenu()"></button>
   }
   <aside id="menu-principal" class="sidebar" [class.sidebar-open]="menuOpen()">
     <nav aria-label="Navegação principal">
-      @for (item of primaryLinks; track item.path) {
-        <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page"
-          [attr.title]="sidebarDocked() ? item.label : null"
-          [routerLinkActiveOptions]="activeOptions" (click)="menuOpen.set(false)">
-          <span class="nav-icon" [class]="item.icon" aria-hidden="true"></span>
-          <span class="nav-link-label">{{ item.label }}</span>
-        </a>
-      }
+      <a routerLink="/" routerLinkActive="active" ariaCurrentWhenActive="page"
+        [attr.title]="sidebarDocked() ? 'Dashboard' : null"
+        [routerLinkActiveOptions]="activeOptions" (click)="closeMenu()">
+        <span class="nav-icon overview-icon" aria-hidden="true"></span>
+        <span class="nav-link-label">Dashboard</span>
+      </a>
       <div class="nav-group" role="group" aria-labelledby="automation-label">
         <p id="automation-label" class="nav-label">Automação</p>
         @for (item of workspaceLinks; track item.path) {
           <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page"
             [attr.title]="sidebarDocked() ? item.label : null"
-            [routerLinkActiveOptions]="activeOptions" (click)="menuOpen.set(false)">
+            [routerLinkActiveOptions]="activeOptions" (click)="closeMenu()">
             <span class="nav-icon" [class]="item.icon" aria-hidden="true"></span>
             <span class="nav-link-label">{{ item.label }}</span>
           </a>

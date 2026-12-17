@@ -1,106 +1,73 @@
 <section class="page-heading workflow-heading">
   <div>
     <h1>Casos de teste</h1>
-    <p>Consulte os casos associados às telas de cada módulo.</p>
+    <p>{{ screen()?.name ?? selected()?.name ?? 'Specs' }}</p>
   </div>
-  @if (projectName()) { <span class="state-tag">{{ projectName() }}</span> }
+  <a mat-stroked-button routerLink="/specs">← Voltar para Specs</a>
 </section>
 
-@if (catalogLoading()) {
-  <p class="panel empty-state" role="status">Carregando módulos e telas…</p>
-} @else if (catalogError()) {
-  <section class="panel">
-    <p class="notice error-notice" role="alert">{{ catalogError() }}</p>
-    <button mat-stroked-button type="button" (click)="loadCatalog()">Tentar novamente</button>
-  </section>
-} @else if (modules().length) {
-  <div class="case-workspace">
-    <section class="panel case-filters" aria-labelledby="case-filters-title">
-      <h2 id="case-filters-title">Consulta por tela</h2>
-      <div class="case-filter-controls">
-        <label class="field">
-          <span>Módulo <span class="required-mark" aria-hidden="true">*</span></span>
-          <select required [ngModel]="moduleId()" (ngModelChange)="selectModule($event)">
-            <option [ngValue]="null">Selecione o módulo</option>
-            @for (module of modules(); track module.id) {
-              <option [ngValue]="module.id">{{ module.name }}</option>
-            }
-          </select>
-        </label>
-        <label class="field">
-          <span>Tela <span class="required-mark" aria-hidden="true">*</span></span>
-          <select required [disabled]="moduleId() === null" [ngModel]="screenId()" (ngModelChange)="selectScreen($event)">
-            <option value="">Selecione a tela</option>
-            @for (screen of moduleScreens(); track screen.id) {
-              <option [value]="screen.id">{{ screenLabel(screen) }}</option>
-            }
-          </select>
-        </label>
-      </div>
-    </section>
-
-    <section class="panel case-results" aria-labelledby="case-results-title">
-      <div class="panel-heading case-results-heading">
-        <div>
-          <h2 id="case-results-title">{{ selectedScreen()?.name ?? 'Casos cadastrados' }}</h2>
-          @if (selectedScreen() && !casesLoading() && !casesError()) {
-            <p class="muted" aria-live="polite">{{ visibleTests().length }} de {{ tests().length }} casos</p>
-          }
-        </div>
-        @if (tests().length) {
-          <label class="field case-search">
-            <span>Buscar nesta tela</span>
-            <input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Nome ou caminho do spec">
-          </label>
+<section class="panel case-results">
+  @if (selected(); as file) {
+    @if (files().length > 1) {
+      <nav class="case-files" aria-label="Arquivos da tela">
+        @for (item of files(); track item.id) {
+          <a routerLink="/specs" [queryParams]="{ spec: item.id }" [attr.aria-current]="item.id === file.id ? 'page' : null">
+            {{ item.specPath?.split('/')?.pop() ?? item.name }}
+          </a>
         }
+      </nav>
+    }
+    <div class="panel-heading case-results-heading">
+      <div>
+        <h2>{{ file.specPath?.split('/')?.pop() ?? file.name }}</h2>
+        @if (file.specPath) { <code class="source-path">{{ file.specPath }}</code> }
       </div>
-
-      @if (!screenId()) {
-        <p class="inner-empty collection-empty">Selecione o módulo e a tela para consultar os casos.</p>
-      } @else if (casesLoading()) {
-        <p class="inner-empty collection-empty" role="status">Carregando casos da tela…</p>
-      } @else if (casesError()) {
-        <p class="notice error-notice" role="alert">{{ casesError() }}</p>
-        <button mat-stroked-button type="button" (click)="selectScreen(screenId())">Tentar novamente</button>
-      } @else if (!tests().length) {
-        <p class="inner-empty collection-empty" role="status">Esta tela ainda não tem casos cadastrados.</p>
-      } @else if (!visibleTests().length) {
-        <p class="inner-empty collection-empty" role="status">Nenhum caso corresponde à busca.</p>
-      } @else {
-        <table class="case-table" aria-label="Casos da tela selecionada">
-          <thead>
-            <tr>
-              <th scope="col" class="case-name-column">Caso de teste</th>
-              <th scope="col" class="case-spec-column">Arquivo Cypress</th>
-              <th scope="col" class="case-status-column">Disponibilidade</th>
-            </tr>
-          </thead>
+      @if (file.specAvailable && file.specPath) {
+        <label class="field case-search">
+          <span>Buscar casos</span>
+          <input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Nome, grupo ou linha">
+        </label>
+      }
+    </div>
+    @if (!file.specPath) {
+      <p class="inner-empty">Este registro não tem arquivo vinculado.</p>
+    } @else if (!file.specAvailable) {
+      <p class="inner-empty">Spec ausente no catálogo atual.</p>
+    } @else if (cases.isLoading()) {
+      <p role="status">Carregando casos da spec…</p>
+    } @else if (cases.error()) {
+      <p role="alert" class="notice error-notice">{{ failure() }}</p>
+      <button mat-stroked-button (click)="cases.reload()">Tentar novamente</button>
+    } @else if (!cases.value().length) {
+      <p class="inner-empty">Nenhum caso declarado nesta spec.</p>
+    } @else {
+      <p class="muted case-summary" aria-live="polite">{{ visibleCases().length }} de {{ cases.value().length }} casos</p>
+      @if (visibleCases().length) {
+        <table class="case-table" aria-label="Casos declarados na spec">
+          <thead><tr>
+            <th scope="col">Caso de teste</th>
+            <th scope="col" class="case-spec-column">Grupo</th>
+            <th scope="col" class="case-count-column">Linha</th>
+          </tr></thead>
           <tbody>
-            @for (test of visibleTests(); track test.id) {
+            @for (item of visibleCases(); track item) {
               <tr>
                 <th scope="row">
-                  {{ test.name }}
-                  @if (test.specPath) { <code class="source-path case-spec-inline">{{ test.specPath }}</code> }
+                  {{ item.name }}
+                  @if (item.dynamic) { <span class="state-tag tag-neutral">Dinâmico</span> }
+                  <span class="muted case-spec-inline">{{ item.suite }}</span>
                 </th>
-                <td class="case-spec-column">
-                  @if (test.specPath) { <code class="source-path">{{ test.specPath }}</code> }
-                  @else { <span class="muted">Sem arquivo</span> }
-                </td>
-                <td class="case-status-column">
-                  <span class="state-tag" [class.tag-success]="test.specAvailable">{{ test.specAvailable ? 'Disponível' : 'Spec ausente' }}</span>
-                </td>
+                <td class="case-spec-column">{{ item.suite || '—' }}</td>
+                <td>{{ item.line }}</td>
               </tr>
             }
           </tbody>
         </table>
+      } @else {
+        <p class="inner-empty">Nenhum caso corresponde à busca.</p>
       }
-    </section>
-  </div>
-} @else {
-  <section class="panel">
-    <div class="inner-empty">
-      <p>Nenhuma tela disponível para consulta.</p>
-      <a mat-stroked-button routerLink="/integracoes">Abrir Integrações</a>
-    </div>
-  </section>
-}
+    }
+  } @else {
+    <p class="inner-empty">Nenhuma spec encontrada para esta seleção.</p>
+  }
+</section>

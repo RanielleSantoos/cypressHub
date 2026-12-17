@@ -1,0 +1,65 @@
+@if (environment) {
+  <span class="environment" title="Ambiente do site">{{ environment }}</span>
+}
+<button class="tool" type="button" [matMenuTriggerFor]="notifications"
+  aria-label="Notificações" title="Notificações"><span class="icon bell"></span></button>
+<button class="tool" type="button" (click)="toggleTheme()" [attr.aria-pressed]="dark()" aria-label="Tema escuro"
+  [title]="dark() ? 'Usar tema claro' : 'Usar tema escuro'"><span class="icon" [class]="dark() ? 'sun' : 'moon'"></span></button>
+<button class="tool" type="button" [matMenuTriggerFor]="settings" #settingsTrigger="matMenuTrigger"
+  (menuOpened)="draft.set(mode())" aria-label="Visualização" title="Visualização"><span class="icon gear"></span></button>
+<button class="profile" type="button" [matMenuTriggerFor]="profile" (menuOpened)="copyState.set('idle')" [attr.aria-label]="account().full">
+  <span class="avatar" aria-hidden="true">{{ account().initials }}</span>
+  <span class="profile-name">{{ account().short }}</span>
+  <span class="icon chevron"></span>
+</button>
+
+<mat-menu #notifications="matMenu" class="hub-options-panel" xPosition="before">
+  <div class="empty-notifications" role="status">
+    <span class="icon bell-off" aria-hidden="true"></span>
+    Nenhuma notificação no momento
+  </div>
+</mat-menu>
+<mat-menu #settings="matMenu" class="hub-options-panel hub-view-panel" xPosition="before">
+  <p class="heading">Visualização</p>
+  <div class="view-options">
+    @for (item of modes; track item[0]) {
+      <button mat-menu-item type="button" role="menuitemradio" [attr.aria-checked]="draft() === item[0]"
+        (click)="$event.stopPropagation(); draft.set(item[0])">
+        <span class="choice" [class.selected]="draft() === item[0]"></span>{{ item[1] }}
+      </button>
+    }
+  </div>
+  <div class="settings-footer">
+    <button mat-menu-item class="save" type="button" (click)="modeChange.emit(draft()); settingsTrigger.closeMenu()">Salvar</button>
+  </div>
+</mat-menu>
+<mat-menu #profile="matMenu" class="hub-options-panel hub-profile-panel" xPosition="before">
+  <div class="identity">
+    <span class="avatar" aria-hidden="true">{{ account().initials }}</span>
+    <strong>{{ account().full }}</strong>
+  </div>
+  <div class="email-section">
+    @let email = auth.profile()?.email;
+    <span class="email" [title]="email || ''">{{ email || 'E-mail indisponível' }}</span>
+    <button mat-menu-item type="button" class="copy" [disabled]="!email" aria-label="Copiar e-mail"
+      title="Copiar e-mail" (click)="$event.stopPropagation(); copyEmail()">
+      <span class="icon" [class]="copyState() === 'copied' ? 'check' : 'copy-icon'"></span>
+    </button>
+  </div>
+  <span role="status" [class.sr-only]="copyState() !== 'error'">
+    @if (copyState() === 'copied') { E-mail copiado. }
+    @if (copyState() === 'error') { Não foi possível copiar o e-mail. }
+  </span>
+  <div class="divider"></div>
+  <a mat-menu-item href="https://sde.evolog.com.br/" target="_blank" rel="noopener noreferrer">
+    <span class="icon support"></span>Abrir Chamado
+  </a>
+  <div class="divider"></div>
+  @if (auth.mode() === 'evolog') {
+    <button mat-menu-item class="exit" type="button" (click)="signOut.emit()" [disabled]="signingOut()">
+      <span class="icon sign-out"></span>Sair
+    </button>
+  } @else {
+    <a mat-menu-item class="exit" routerLink="/login"><span class="icon sign-out"></span>Sair</a>
+  }
+</mat-menu>

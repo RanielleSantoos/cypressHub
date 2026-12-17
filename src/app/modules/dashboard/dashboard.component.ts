@@ -13,7 +13,7 @@ import { Workspace } from '../../models/workspace.models';
     <section class="page-heading workflow-heading">
       <div>
         <h1>Dashboard</h1>
-        <p>Catálogo e operação do projeto evologCypress.</p>
+        <p>Catálogo e execuções do evologCypress.</p>
       </div>
       <div class="dashboard-actions">
         <button mat-stroked-button type="button" (click)="refresh()"
@@ -22,7 +22,7 @@ import { Workspace } from '../../models/workspace.models';
       </div>
     </section>
 
-    <div class="metric-grid" aria-label="Indicadores do projeto">
+    <div class="metric-grid" aria-label="Indicadores do evologCypress">
       <section class="panel metric">
         <h2>Specs disponíveis</h2>
         @if (catalog(); as data) { <p class="metric-value">{{ data.specs }}</p> }
@@ -97,7 +97,7 @@ export class DashboardComponent {
       },
       error: (error: unknown) => {
         this.catalog.set(null);
-        this.executionError.set(errorMessage(error, 'Falha ao carregar o projeto para consultar as execuções.'));
+        this.executionError.set(errorMessage(error, 'Falha ao carregar o catálogo do evologCypress.'));
       },
     });
   }

@@ -1,84 +1,79 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { describe, expect, it } from 'vitest';
 import { environment } from '../../../environments/environment';
-import { TestCasesComponent } from './test-cases.component';
+import { routes } from '../../app.routes';
+import { WorkspaceComponent } from '../workspace/workspace.component';
 
-const apiUrl = environment.apiBaseUrl;
-const project = { id: 'project', name: 'evologCypress' };
-const workspaceUrl = apiUrl + '/projects/' + project.id + '/workspace';
-const screens = [
-  { id: 'etms-screen', name: 'Cargas', sourceDirectory: 'cypress/e2e/modETMS/cargas', route: null },
-  { id: 'other-screen', name: 'Motoristas', sourceDirectory: 'cypress/e2e/modTracking/cadastros/motoristas', route: null },
-];
-
-function setup(screen?: string) {
+async function setup(url: string) {
+  const children = routes.find(route => route.path === '')!.children!;
   TestBed.configureTestingModule({
-    providers: [
-      provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
-      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(screen ? { tela: screen } : {}) } } },
-    ],
+    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(children)],
   });
-  const fixture = TestBed.createComponent(TestCasesComponent);
+  const harness = await RouterTestingHarness.create();
+  const page = await harness.navigateByUrl(url, WorkspaceComponent);
   const http = TestBed.inject(HttpTestingController);
-  http.expectOne(apiUrl + '/cypress').flush({ project });
-  http.expectOne(workspaceUrl + '/screens').flush(screens);
-  fixture.detectChanges();
-  return { fixture, http };
+  const api = environment.apiBaseUrl;
+  http.expectOne(api + '/cypress').flush({ project: { id: 'project', name: 'evologCypress' } });
+  http.expectOne(api + '/projects/project/workspace').flush({
+    screens: [
+      { id: 'loads', name: 'Cargas', sourceDirectory: 'cypress/e2e/modETMS/cargas' },
+      { id: 'routes', name: 'Rotas', sourceDirectory: 'cypress/e2e/modETMS/rotas' },
+    ],
+    tests: [
+      { id: '1', name: 'Consultar carga', screenId: 'loads', specPath: 'cypress/e2e/cargas.cy.ts', specAvailable: true },
+      { id: '2', name: 'Criar carga', screenId: 'loads', specPath: 'cargas.cy.ts', specAvailable: false },
+      { id: '3', name: 'Validar API', screenId: null, specPath: 'cypress/e2e/modAPI/get.cy.js', specAvailable: true },
+    ],
+    schedules: [],
+  });
+  harness.detectChanges();
+  return { page, harness, http, view: harness.routeNativeElement! };
 }
 
-function change(select: HTMLSelectElement, label: string): void {
-  const option = [...select.options].find((item) => item.text === label);
-  expect(option).toBeDefined();
-  select.value = option!.value;
-  select.dispatchEvent(new Event('change'));
-}
-
-describe('Consulta de casos de teste', () => {
-  it('carrega somente o catálogo inicial e consulta os casos após módulo e tela', async () => {
-    const { fixture, http } = setup();
-    await fixture.whenStable();
-    const view: HTMLElement = fixture.nativeElement;
-    const [module, screen] = [...view.querySelectorAll('select')];
-    expect(module.required).toBe(true);
-    expect(screen.required).toBe(true);
-    expect(screen.disabled).toBe(true);
-    http.expectNone((request) => request.url.endsWith('/tests'));
-
-    change(module, 'ETMS');
-    fixture.detectChanges();
-    await fixture.whenStable();
-    expect([...screen.options].map((option) => option.text)).toEqual(['Selecione a tela', 'Cargas']);
-    http.expectNone((request) => request.url.endsWith('/tests'));
-
-    change(screen, 'Cargas');
-    http.expectOne(workspaceUrl + '/screens/etms-screen/tests').flush([
-      { id: 'case-1', name: 'Consultar carga', screenId: 'etms-screen', specPath: null, specAvailable: true },
+describe('Casos de teste em Specs', () => {
+  it('abre a spec em página própria e mantém o filtro ao voltar', async () => {
+    const { page, harness, http, view } = await setup('/specs');
+    page.specSearch.set('Cargas');
+    harness.detectChanges();
+    const link = view.querySelector<HTMLAnchorElement>('.spec-files a')!;
+    expect(link.getAttribute('href')).toBe('/specs?spec=1');
+    await harness.navigateByUrl(link.getAttribute('href')!);
+    harness.detectChanges();
+    const request = http.expectOne(req => req.url.endsWith('/cypress/cases') && req.params.get('spec') === 'cypress/e2e/cargas.cy.ts');
+    request.flush([
+      { name: 'Filtro Usuário', suite: 'Filtros', line: 28, dynamic: false },
+      { name: 'Exportar', suite: 'Ações', line: 66, dynamic: false },
     ]);
-    fixture.detectChanges();
-    expect(view.querySelector('.case-table tbody th')?.textContent).toContain('Consultar carga');
-    expect(view.querySelector('.case-table tbody .state-tag')?.textContent).toBe('Disponível');
-    expect(view.querySelectorAll('button')).toHaveLength(0);
-
-    change(module, 'Tracking');
-    fixture.detectChanges();
-    expect(view.textContent).not.toContain('Consultar carga');
-    http.expectNone((request) => request.url.endsWith('/tests'));
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(view.querySelector('.page-heading h1')?.textContent).toBe('Casos de teste');
+    expect(view.querySelectorAll('tbody tr')).toHaveLength(2);
+    const input = view.querySelector('input')!;
+    input.value = 'usuario';
+    input.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    expect(view.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(view.querySelector('tbody')?.textContent).toContain('Filtro Usuário');
+    await harness.navigateByUrl('/specs');
+    expect(page.specSearch()).toBe('Cargas');
     http.verify();
   });
 
-  it('resolve o módulo e consulta a tela quando o usuário abre um cartão', async () => {
-    const { fixture, http } = setup('other-screen');
-    http.expectOne(workspaceUrl + '/screens/other-screen/tests').flush([]);
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const view: HTMLElement = fixture.nativeElement;
-    const [module, screen] = [...view.querySelectorAll('select')];
-    expect(module.selectedOptions[0].text).toBe('Tracking');
-    expect(screen.selectedOptions[0].text).toBe('Motoristas');
-    expect(view.textContent).toContain('Esta tela ainda não tem casos cadastrados.');
+  it('mantém links antigos e informa quando não há arquivo', async () => {
+    const { http, view } = await setup('/testes?tela=routes');
+    expect(TestBed.inject(Router).url).toBe('/specs?tela=routes');
+    expect(view.textContent).toContain('Rotas');
+    expect(view.textContent).toContain('Nenhuma spec encontrada');
+    http.verify();
+  });
+
+  it('não consulta o conteúdo de arquivos ausentes', async () => {
+    const { http, view } = await setup('/specs?spec=2');
+    expect(view.textContent).toContain('Spec ausente');
     http.verify();
   });
 });

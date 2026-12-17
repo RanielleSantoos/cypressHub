@@ -4,7 +4,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MatTooltipHarness } from '@angular/material/tooltip/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { environment } from '../../../environments/environment';
 import { WorkspaceComponent } from './workspace.component';
@@ -19,11 +20,11 @@ const screens = [
   { id: 'driver', name: 'Motoristas', sourceDirectory: 'cypress/e2e/modTracking/Cadastros/motoristas', route: null },
 ];
 
-function setup(section: 'agenda' | 'execucoes' | 'telas', schedules: Schedule[] = [], tests: TestCase[] = []) {
+function setup(section: 'agenda' | 'execucoes' | 'specs', schedules: Schedule[] = [], tests: TestCase[] = []) {
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
-      { provide: ActivatedRoute, useValue: { snapshot: { data: { section, title: section } } } },
+      { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({})), snapshot: { data: { section, title: section } } } },
     ],
   });
   const fixture = TestBed.createComponent(WorkspaceComponent);
@@ -34,10 +35,10 @@ function setup(section: 'agenda' | 'execucoes' | 'telas', schedules: Schedule[] 
   return { fixture, http };
 }
 
-describe('Exploração de telas e agendamentos', () => {
+describe('Exploração de specs e agendamentos', () => {
   it('soma os casos das specs de todas as abas no cartão da tela', () => {
     const dir = screens[0].sourceDirectory;
-    const { fixture, http } = setup('telas', [], [
+    const { fixture, http } = setup('specs', [], [
       { id: 'inbound', name: 'Entrada', screenId: 'loads', specPath: dir + '/inbound.cy.js', specAvailable: true, caseCount: 7 },
       { id: 'outbound', name: 'Saída', screenId: 'loads', specPath: dir + '/outbound.cy.js', specAvailable: true, caseCount: 11 },
       { id: 'archived', name: 'Arquivada', screenId: 'loads', specPath: dir + '/old.cy.js', specAvailable: false, caseCount: 5 },
@@ -48,18 +49,41 @@ describe('Exploração de telas e agendamentos', () => {
   });
 
   it('exibe o mapa sem cadastro manual e mantém o filtro ao alternar lista e grade', () => {
-    const { fixture, http } = setup('telas');
+    const { fixture, http } = setup('specs');
     const view: HTMLElement = fixture.nativeElement;
     expect(view.textContent).not.toContain('Nova tela');
     fixture.componentInstance.screenModuleFilter.set('folder:modETMS');
     fixture.detectChanges();
-    expect(view.querySelectorAll('.screens-grid a')).toHaveLength(2);
+    expect(view.querySelectorAll('.screens-grid .spec-action')).toHaveLength(2);
     expect(view.textContent).not.toContain('Motoristas');
 
     view.querySelector<HTMLButtonElement>('[aria-label="Ver em lista"]')!.click();
     fixture.detectChanges();
-    expect(view.querySelectorAll('.screens-list a')).toHaveLength(2);
+    expect(view.querySelectorAll('.screens-list .spec-action')).toHaveLength(2);
     expect(view.querySelector('[aria-label="Ver em lista"]')?.getAttribute('aria-pressed')).toBe('true');
+    http.verify();
+  });
+
+  it('busca specs sem tela, combina filtros e restaura o catálogo', () => {
+    const { fixture, http } = setup('specs', [], [
+      { id: 'api', name: 'Autenticação', screenId: null, specPath: 'cypress/e2e/modAPI/login.cy.ts', specAvailable: true, caseCount: 2 },
+      { id: 'old', name: 'Antiga', screenId: 'loads', specPath: screens[0].sourceDirectory + '/old.cy.js', specAvailable: false, caseCount: 3 },
+    ]);
+    const view: HTMLElement = fixture.nativeElement;
+    const page = fixture.componentInstance;
+    page.specSearch.set('autenticacao');
+    fixture.detectChanges();
+    expect(view.querySelector('.spec-files')?.textContent).toContain('login.cy.ts');
+    expect(view.querySelectorAll('.spec-action')).toHaveLength(1);
+    page.availability.set('missing');
+    fixture.detectChanges();
+    expect(view.textContent).toContain('Nenhuma spec encontrada');
+    page.specSearch.set('OLD.CY');
+    fixture.detectChanges();
+    expect(view.querySelector('.missing')?.textContent).toContain('Ausente');
+    view.querySelector<HTMLButtonElement>('.screen-toolbar button')!.click();
+    fixture.detectChanges();
+    expect(page.visibleSpecCount()).toBe(2);
     http.verify();
   });
 

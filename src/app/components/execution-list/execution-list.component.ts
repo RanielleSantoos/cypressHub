@@ -45,6 +45,6 @@ export class ExecutionListComponent {
         .sort((first, second) => first.localeCompare(second, 'pt-BR')).join(', ');
     }
     if (schedule.testId) return this.testNames().get(schedule.testId) ?? 'Teste';
-    return 'Todos os testes do projeto';
+    return 'Todos os testes';
   }
 }

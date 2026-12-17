@@ -2,18 +2,18 @@ import { Routes } from '@angular/router';
 import { AdminLayoutComponent } from './layouts/admin/admin-layout.component';
 import { requireHubSession } from './services/hub-auth';
 
-const projectPage = () => import('./modules/projects/projects.component').then(module => module.ProjectsComponent);
 const workspacePage = () => import('./modules/workspace/workspace.component').then(module => module.WorkspaceComponent);
 
 const workspaceRoutes: Routes = [
   { path: '', title: 'Dashboard | Cypress Hub', loadComponent: () => import('./modules/dashboard/dashboard.component').then(module => module.DashboardComponent) },
-  { path: 'projetos', title: 'Projeto | Cypress Hub', loadComponent: projectPage },
-  { path: 'integracoes', title: 'Integrações | Cypress Hub', data: { integrations: true }, loadComponent: projectPage },
+  { path: 'projetos', redirectTo: 'integracoes', pathMatch: 'full' },
+  { path: 'integracoes', title: 'Integrações | Cypress Hub', loadComponent: () => import('./modules/integrations/integrations.component').then(module => module.IntegrationsComponent) },
   { path: 'agenda', redirectTo: 'agendamentos', pathMatch: 'full' },
-  { path: 'testes', title: 'Casos de teste | Cypress Hub', loadComponent: () => import('./modules/test-cases/test-cases.component').then(module => module.TestCasesComponent) },
+  { path: 'testes', redirectTo: 'specs', pathMatch: 'full' },
   { path: 'agendamentos', title: 'Agendamentos | Cypress Hub', data: { section: 'agenda', title: 'Agendamentos' }, loadComponent: workspacePage },
   { path: 'execucoes', title: 'Execuções | Cypress Hub', data: { section: 'execucoes', title: 'Execuções' }, loadComponent: workspacePage },
-  { path: 'telas', title: 'Telas | Cypress Hub', data: { section: 'telas', title: 'Telas' }, loadComponent: workspacePage },
+  { path: 'telas', redirectTo: 'specs', pathMatch: 'full' },
+  { path: 'specs', title: 'Specs | Cypress Hub', data: { section: 'specs', title: 'Specs' }, loadComponent: workspacePage },
   {
     path: 'configuracoes',
     title: 'Configurações | Cypress Hub',

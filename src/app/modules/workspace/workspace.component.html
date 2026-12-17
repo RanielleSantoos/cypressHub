@@ -27,6 +27,9 @@
   </mat-dialog-actions>
 </ng-template>
 
+@if (caseSelection() && workspace() && !loadError()) {
+  <hub-test-cases [selection]="caseSelection()!" [workspace]="workspace()!" />
+} @else {
 <section class="page-heading workflow-heading">
   <div>
     <h1>{{ title }}</h1>
@@ -45,13 +48,13 @@
         </button>
       }
     </div>
-  } @else if (projectName()) {
-    <span class="state-tag">{{ projectName() }}</span>
+  } @else {
+    <a mat-stroked-button routerLink="/integracoes">Abrir Integrações</a>
   }
 </section>
 
 @if (projectLoading() || (loading() && !workspace())) {
-  <p class="panel empty-state" role="status">Carregando o catálogo do projeto…</p>
+  <p class="panel empty-state" role="status">Carregando o catálogo…</p>
 } @else if (projectError() || loadError()) {
   <section class="panel">
     <p class="notice error-notice" role="alert">{{ projectError() || loadError() }}</p>
@@ -275,55 +278,95 @@
         </div>
       </div>
     }
-    @case ('telas') {
-      @if (screenModules().length) {
-        <section class="panel screen-toolbar" aria-label="Filtros e visualização">
-          <label class="field module-filter">
-            <span>Filtrar por módulo</span>
+    @case ('specs') {
+      @if (specModules().length) {
+        <section class="panel screen-toolbar" aria-label="Filtros de specs">
+          <label class="field spec-search">
+            <span>Buscar specs</span>
+            <input type="search" placeholder="Arquivo, caminho ou tela" [ngModel]="specSearch()" (ngModelChange)="specSearch.set($event)">
+          </label>
+          <label class="field">
+            <span>Módulo</span>
             <select [ngModel]="screenModuleFilter()" (ngModelChange)="screenModuleFilter.set($event)">
               <option [ngValue]="null">Todos os módulos</option>
-              @for (module of screenModules(); track module.id) {
+              @for (module of specModules(); track module.id) {
                 <option [ngValue]="module.id">{{ module.name }}</option>
               }
             </select>
           </label>
-          <p class="muted screen-total" aria-live="polite">{{ visibleScreenCount() }} {{ visibleScreenCount() === 1 ? 'tela' : 'telas' }}</p>
-          <div class="view-switch" role="group" aria-label="Visualização das telas">
+          <label class="field">
+            <span>Disponibilidade</span>
+            <select [ngModel]="availability()" (ngModelChange)="availability.set($event)">
+              <option value="all">Todas</option>
+              <option value="available">Disponíveis</option>
+              <option value="missing">Ausentes</option>
+            </select>
+          </label>
+          <button mat-button type="button" [disabled]="!hasSpecFilters()" (click)="clearSpecFilters()">Limpar filtros</button>
+        </section>
+        <div class="spec-results">
+          <p aria-live="polite"><strong>{{ visibleSpecCount() }}</strong> {{ visibleSpecCount() === 1 ? 'spec' : 'specs' }}
+            em {{ visibleScreenModules().length }} {{ visibleScreenModules().length === 1 ? 'módulo' : 'módulos' }}</p>
+          <div class="view-switch" role="group" aria-label="Visualização das specs">
             <button type="button" aria-label="Ver em lista" title="Lista" [attr.aria-pressed]="screenView() === 'lista'"
               (click)="screenView.set('lista')"><span class="list-view-icon" aria-hidden="true"></span></button>
             <button type="button" aria-label="Ver em grade" title="Grade" [attr.aria-pressed]="screenView() === 'grade'"
               (click)="screenView.set('grade')"><span class="grid-view-icon" aria-hidden="true"></span></button>
           </div>
-        </section>
+        </div>
       }
-      <div class="screen-groups">
-        @for (module of visibleScreenModules(); track module.id) {
-          <section class="screen-group">
-            <h3>{{ module.name }}</h3>
-            <div [class.screens-grid]="screenView() === 'grade'" [class.screens-list]="screenView() === 'lista'">
-              @for (screen of module.screens; track screen.id) {
-                <a class="screen-card" routerLink="/testes" [queryParams]="{ tela: screen.id }"
-                   [attr.aria-label]="'Consultar testes de ' + screen.name">
-                  @let count = testsPerScreen().get(screen.id);
-                  <div class="screen-card-body">
-                    <span class="feature-icon" aria-hidden="true"><span class="nav-icon screen-icon"></span></span>
-                    <div class="screen-card-name">
-                      <h4>{{ screen.name }}</h4>
-                      @if (screen.route || screen.sourceDirectory; as path) { <code>{{ path }}</code> }
-                    </div>
+      @for (module of visibleScreenModules(); track module.id) {
+        <section class="screen-group">
+          <h2><span class="nav-icon folder-icon" aria-hidden="true"></span>{{ module.name }}
+            <span class="record-count">{{ module.total }} {{ module.total === 1 ? 'spec' : 'specs' }}</span>
+          </h2>
+          <div [class.screens-grid]="screenView() === 'grade'" [class.screens-list]="screenView() === 'lista'">
+            @for (screen of module.screens; track screen.id) {
+              <article class="screen-card">
+                <div class="spec-info">
+                  <h3>{{ screen.name }}</h3>
+                  @if (screen.path) { <code>{{ screen.path }}</code> }
+                </div>
+                <ul class="spec-files">
+                  @for (file of screen.files; track file.id) {
+                    <li [class.missing]="!file.specAvailable">
+                      <a routerLink="/specs" [queryParams]="{ spec: file.id }" [title]="file.specPath">
+                        <code>{{ file.filename }}</code>
+                      </a>
+                      @if (!file.specAvailable) { <span>Ausente</span> }
+                      @else if (file.caseCount != null) { <span>{{ file.caseCount }} {{ file.caseCount === 1 ? 'caso' : 'casos' }}</span> }
+                    </li>
+                  } @empty {
+                    <li class="muted">Sem arquivo vinculado</li>
+                  }
+                </ul>
+                <a class="spec-action" routerLink="/specs"
+                  [queryParams]="screen.files.length === 1 ? { spec: screen.files[0].id } : { tela: screen.id }"
+                  [attr.aria-label]="'Consultar testes de ' + screen.name">
+                  @if (screen.files.length) {
                     <span class="state-tag tag-neutral">
-                      @if (count === null) { Contagem indisponível } @else { {{ count ?? 0 }} {{ count === 1 ? 'teste' : 'testes' }} }
+                      @if (screen.count === null) { Contagem indisponível } @else { {{ screen.count }} {{ screen.count === 1 ? 'teste' : 'testes' }} }
                     </span>
-                  </div>
+                  }
+                  <span>Ver casos de teste <span aria-hidden="true">→</span></span>
                 </a>
-              }
-            </div>
-          </section>
-        } @empty {
-          <div class="panel inner-empty screen-empty"><h3>Nenhuma tela cadastrada</h3></div>
-        }
-      </div>
+              </article>
+            }
+          </div>
+        </section>
+      } @empty {
+        <div class="panel inner-empty">
+          @if (hasSpecFilters()) {
+            <h2>Nenhuma spec encontrada</h2>
+            <button mat-button type="button" (click)="clearSpecFilters()">Limpar filtros</button>
+          } @else {
+            <h2>Catálogo vazio</h2>
+            <p>Sincronize o evologCypress em Integrações para importar as specs.</p>
+          }
+        </div>
+      }
     }
   }
 }
 
+}

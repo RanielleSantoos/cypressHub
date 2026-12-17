@@ -2,7 +2,14 @@ import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { environment } from '../../environments/environment';
-import { CreateSchedule, RunCypress, Schedule, Screen, TestCase, Workspace } from '../models/workspace.models';
+import { CreateSchedule, RunCypress, Schedule, Workspace } from '../models/workspace.models';
+
+export interface SpecCase {
+  name: string;
+  suite: string;
+  line: number;
+  dynamic: boolean;
+}
 
 export interface CypressCatalog {
   project: { id: string; name: string };
@@ -44,6 +51,10 @@ export class HubApi {
     return this.http.get<CypressCatalog>(this.url + '/cypress', this.options);
   }
 
+  specCases(spec: string) {
+    return this.http.get<SpecCase[]>(this.url + '/cypress/cases', { ...this.options, params: { spec } });
+  }
+
   cypressReports() {
     return this.http.get<CypressReport[]>(this.url + '/cypress/reports', this.options);
   }
@@ -62,15 +73,6 @@ export class HubApi {
 
   workspace(projectId: string) {
     return this.http.get<Workspace>(this.workspaceUrl(projectId), this.options);
-  }
-
-  workspaceScreens(projectId: string) {
-    return this.http.get<Screen[]>(this.workspaceUrl(projectId) + '/screens', this.options);
-  }
-
-  screenTests(projectId: string, screenId: string) {
-    const path = '/screens/' + encodeURIComponent(screenId) + '/tests';
-    return this.http.get<TestCase[]>(this.workspaceUrl(projectId) + path, this.options);
   }
 
   createScreen(projectId: string, screen: { name: string; route: string }) {

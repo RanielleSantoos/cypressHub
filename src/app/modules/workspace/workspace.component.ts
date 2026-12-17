@@ -8,20 +8,25 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize, interval, Observable, Subscription } from 'rxjs';
 import { errorMessage, HubApi } from '../../services/hub-api';
+import { TestCasesComponent } from '../test-cases/test-cases.component';
 import { ExecutionListComponent } from '../../components/execution-list/execution-list.component';
 import { groupScreenMenus, groupScreens } from '../../shared/utils/screen-groups';
-import { Recurrence, ReportDestination, RunCypress, Schedule, ScheduleBrowser, scheduleBrowserNames, ScheduleRunStatus, Workspace } from '../../models/workspace.models';
+import { Recurrence, ReportDestination, RunCypress, Schedule, ScheduleBrowser, scheduleBrowserNames, ScheduleRunStatus, TestCase, Workspace } from '../../models/workspace.models';
 
-type Section = 'agenda' | 'execucoes' | 'telas';
+type Section = 'agenda' | 'execucoes' | 'specs';
+
+function searchable(value: string): string {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
 
 const descriptions: Record<Section, string> = {
-  agenda: 'Planeje as próximas execuções do projeto.',
+  agenda: 'Planeje as próximas execuções de testes.',
   execucoes: 'Dispare testes sob demanda e acompanhe os resultados.',
-  telas: 'Mapeie as telas da aplicação e encontre os testes relacionados.',
+  specs: 'Explore os arquivos Cypress por módulo e consulte os casos de teste.',
 };
 
 @Component({
-  imports: [DatePipe, ExecutionListComponent, FormsModule, MatButtonModule, MatDialogModule, NgTemplateOutlet, RouterLink],
+  imports: [TestCasesComponent, DatePipe, ExecutionListComponent, FormsModule, MatButtonModule, MatDialogModule, NgTemplateOutlet, RouterLink],
   templateUrl: './workspace.component.html',
 })
 export class WorkspaceComponent {
@@ -38,7 +43,6 @@ export class WorkspaceComponent {
   readonly title = this.route.snapshot.data['title'] as string;
   readonly description = descriptions[this.section];
   readonly projectId = signal('');
-  readonly projectName = signal('');
   readonly projectLoading = signal(true);
   readonly projectError = signal('');
   readonly workspace = signal<Workspace | null>(null);
@@ -49,6 +53,8 @@ export class WorkspaceComponent {
   readonly success = signal('');
   readonly executionRefreshFailed = signal(false);
   readonly screenModuleFilter = signal<string | null>(null);
+  readonly specSearch = signal('');
+  readonly availability = signal<'all' | 'available' | 'missing'>('all');
   readonly screenView = signal<'grade' | 'lista'>('grade');
   readonly scheduleEditorOpen = signal(false);
   readonly schedulePeriod = signal<'upcoming' | 'previous'>('upcoming');
@@ -86,27 +92,66 @@ export class WorkspaceComponent {
 
   readonly screenNames = computed(() => new Map(this.workspace()?.screens.map((screen) => [screen.id, screen.name])));
   readonly screenModules = computed(() => groupScreens(this.workspace()?.screens ?? []));
-  readonly visibleScreenModules = computed(() => {
-    const filter = this.screenModuleFilter();
-    return this.screenModules().filter((module) => !filter || module.id === filter);
+  readonly specModules = computed(() => {
+    const screens = [...(this.workspace()?.screens ?? [])];
+    const files = new Map<string, TestCase[]>();
+    for (const test of this.workspace()?.tests ?? []) {
+      if (!test.specPath) continue;
+      const id = test.screenId ?? 'spec:' + test.id;
+      if (!test.screenId) {
+        const directory = test.specPath.slice(0, test.specPath.lastIndexOf('/'));
+        screens.push({ id, name: test.name, sourceDirectory: directory, route: null });
+      }
+      const group = files.get(id) ?? [];
+      group.push(test);
+      files.set(id, group);
+    }
+    return groupScreens(screens).map(module => ({
+      ...module,
+      screens: module.screens.map(screen => ({
+        ...screen,
+        path: screen.sourceDirectory || screen.route || '',
+        search: searchable([module.name, screen.name, screen.sourceDirectory, screen.route].join(' ')),
+        files: (files.get(screen.id) ?? []).map(test => ({
+          ...test, filename: test.specPath!.split('/').pop(), search: searchable(test.name + ' ' + test.specPath),
+        })),
+      })),
+    }));
   });
-  readonly visibleScreenCount = computed(() => this.visibleScreenModules().reduce((count, group) => count + group.screens.length, 0));
+
+  readonly visibleScreenModules = computed(() => {
+    const moduleId = this.screenModuleFilter();
+    const query = searchable(this.specSearch().trim());
+    const status = this.availability();
+    return this.specModules().filter(module => !moduleId || module.id === moduleId).map(module => {
+      const screens = module.screens.flatMap(screen => {
+        const matches = screen.search.includes(query);
+        const files = screen.files.filter(file =>
+          (matches || file.search.includes(query)) && (status === 'all' || file.specAvailable === (status === 'available')));
+        if (!files.length && (screen.files.length || !matches || status !== 'all')) return [];
+        const count = files.filter(file => file.specAvailable).reduce<number | null>((total, file) =>
+          total === null || file.caseCount == null ? null : total + file.caseCount, 0);
+        return [{ ...screen, files, count }];
+      });
+      return { ...module, screens, total: screens.reduce((sum, screen) => sum + screen.files.length, 0) };
+    }).filter(module => module.screens.length);
+  });
+  readonly visibleSpecCount = computed(() => this.visibleScreenModules().reduce((sum, module) => sum + module.total, 0));
+  readonly hasSpecFilters = computed(() => !!this.screenModuleFilter() || !!this.specSearch() || this.availability() !== 'all');
   readonly scheduleModule = computed(() => this.screenModules().find(({ id }) => id === this.scheduleModuleId()));
   readonly scheduleMenus = computed(() => groupScreenMenus(this.scheduleModule()?.screens ?? []));
   readonly visibleScheduleMenus = computed(() => {
     const filter = this.scheduleMenu();
     return this.scheduleMenus().filter((menu) => !filter || menu.name === filter);
   });
-  readonly testsPerScreen = computed(() => {
-    const counts = new Map<string, number | null>();
-    for (const test of this.workspace()?.tests ?? []) {
-      if (!test.screenId || (test.specPath && !test.specAvailable)) continue;
-      const previous = counts.get(test.screenId);
-      const count = test.specPath ? (test.caseCount ?? null) : 1;
-      counts.set(test.screenId, previous === null || count === null ? null : (previous ?? 0) + count);
-    }
-    return counts;
-  });
+
+  readonly caseSelection = signal<{ spec: string | null; tela: string | null } | null>(null);
+
+  clearSpecFilters(): void {
+    this.screenModuleFilter.set(null);
+    this.specSearch.set('');
+    this.availability.set('all');
+  }
 
   readonly recurrenceNames: Record<Recurrence, string> = { ONCE: 'Uma vez', DAILY: 'Diária', WEEKLY: 'Semanal' };
   readonly browserNames = scheduleBrowserNames;
@@ -124,6 +169,13 @@ export class WorkspaceComponent {
   scheduleBrowser: ScheduleBrowser = 'CHROME';
 
   constructor() {
+    if (this.section === 'specs') {
+      this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+        const spec = params.get('spec');
+        const tela = params.get('tela');
+        this.caseSelection.set(spec || tela ? { spec, tela } : null);
+      });
+    }
     this.loadProject();
     if (this.section === 'agenda' || this.section === 'execucoes') {
       interval(5_000).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refresh(true));
@@ -139,10 +191,9 @@ export class WorkspaceComponent {
     ).subscribe({
       next: ({ project }) => {
         this.projectId.set(project.id);
-        this.projectName.set(project.name);
         this.refresh();
       },
-      error: (error: unknown) => this.projectError.set(errorMessage(error, 'Falha ao carregar o projeto.')),
+      error: (error: unknown) => this.projectError.set(errorMessage(error, 'Falha ao carregar o catálogo.')),
     });
   }
 
@@ -170,7 +221,7 @@ export class WorkspaceComponent {
       },
       error: (error: unknown) => {
         if (background) this.executionRefreshFailed.set(true);
-        else this.loadError.set(errorMessage(error, 'Falha ao carregar o espaço do projeto.'));
+        else this.loadError.set(errorMessage(error, 'Falha ao carregar os dados do evologCypress.'));
       },
     });
   }
@@ -297,7 +348,7 @@ export class WorkspaceComponent {
     }
     if (schedule.screenId) return this.screenNames().get(schedule.screenId) ?? 'Tela';
     if (schedule.testId) return this.workspace()?.tests.find((test) => test.id === schedule.testId)?.name ?? 'Teste';
-    return 'Todos os testes do projeto';
+    return 'Todos os testes';
   }
 
   scheduleScreens(schedule: Schedule): string {
