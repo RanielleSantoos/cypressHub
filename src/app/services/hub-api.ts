@@ -1,7 +1,8 @@
+import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { environment } from '../../environments/environment';
-import { CreateSchedule, Schedule, Screen, TestCase, Workspace } from '../models/workspace.models';
+import { CreateSchedule, RunCypress, Schedule, Screen, TestCase, Workspace } from '../models/workspace.models';
 
 export interface CypressCatalog {
   project: { id: string; name: string };
@@ -30,6 +31,7 @@ export function errorMessage(error: unknown, fallback: string): string {
 
 @Injectable({ providedIn: 'root' })
 export class HubApi {
+  private readonly document = inject(DOCUMENT);
   private readonly http = inject(HttpClient);
   private readonly url = environment.apiBaseUrl;
   private readonly options = { timeout: 8000 };
@@ -47,7 +49,7 @@ export class HubApi {
   }
 
   reportUrl(id: string): string {
-    return this.url + '/cypress/reports/' + encodeURIComponent(id);
+    return new URL(this.url + '/cypress/reports/' + encodeURIComponent(id), this.document.baseURI).href;
   }
 
   reportDownloadUrl(id: string): string {
@@ -77,6 +79,10 @@ export class HubApi {
 
   createSchedule(projectId: string, schedule: CreateSchedule) {
     return this.http.post<Schedule>(this.workspaceUrl(projectId) + '/schedules', schedule, this.options);
+  }
+
+  runCypress(run: RunCypress) {
+    return this.http.post<Schedule>(this.url + '/cypress/runs', run, this.options);
   }
 
   removeSchedule(projectId: string, id: string) {

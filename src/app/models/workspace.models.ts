@@ -36,12 +36,15 @@ interface SchedulePreferences {
   reportDestinations: ReportDestination[];
 }
 
-export interface CreateSchedule extends SchedulePreferences {
-  startAt: string;
-  recurrence: Recurrence;
+export interface RunCypress extends SchedulePreferences {
   screenIds: string[];
   reportJiraUrl?: string;
   reportQaJiraUrl?: string;
+}
+
+export interface CreateSchedule extends RunCypress {
+  startAt: string;
+  recurrence: Recurrence;
 }
 
 export interface Schedule extends Omit<SchedulePreferences, 'reportDestinations'> {

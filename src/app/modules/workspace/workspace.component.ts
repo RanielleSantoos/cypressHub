@@ -10,13 +10,13 @@ import { finalize, interval, Observable, Subscription } from 'rxjs';
 import { errorMessage, HubApi } from '../../services/hub-api';
 import { ExecutionListComponent } from '../../components/execution-list/execution-list.component';
 import { groupScreenMenus, groupScreens } from '../../shared/utils/screen-groups';
-import { Recurrence, ReportDestination, Schedule, ScheduleBrowser, scheduleBrowserNames, ScheduleRunStatus, Workspace } from '../../models/workspace.models';
+import { Recurrence, ReportDestination, RunCypress, Schedule, ScheduleBrowser, scheduleBrowserNames, ScheduleRunStatus, Workspace } from '../../models/workspace.models';
 
 type Section = 'agenda' | 'execucoes' | 'telas';
 
 const descriptions: Record<Section, string> = {
   agenda: 'Planeje as próximas execuções do projeto.',
-  execucoes: 'Acompanhe o andamento e os resultados dos testes do projeto.',
+  execucoes: 'Dispare testes sob demanda e acompanhe os resultados.',
   telas: 'Mapeie as telas da aplicação e encontre os testes relacionados.',
 };
 
@@ -34,6 +34,7 @@ export class WorkspaceComponent {
   private workspaceRequest?: Subscription;
 
   readonly section = this.route.snapshot.data['section'] as Section;
+  readonly immediateRun = this.section === 'execucoes';
   readonly title = this.route.snapshot.data['title'] as string;
   readonly description = descriptions[this.section];
   readonly projectId = signal('');
@@ -175,35 +176,18 @@ export class WorkspaceComponent {
   }
 
   createSchedule(): void {
-    const screenIds = this.scheduleScreenIds();
-    if (this.saving() || !this.scheduleModule() || !screenIds.length) return;
+    if (this.immediateRun) return;
+    const target = this.executionTarget();
+    if (!target) return;
     const date = new Date(this.scheduleDate);
     if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) {
       this.actionError.set('Informe uma data e hora futuras.');
       return;
     }
-    const devJiraUrl = this.jiraUrl(this.devJiraIssue);
-    const qaJiraUrl = this.jiraUrl(this.qaJiraIssue);
-    if ((this.needsDevJiraLink() || this.devJiraIssue.trim()) && !devJiraUrl) {
-      this.actionError.set('Informe uma chave ou um link válido para o Jira do Dev.');
-      return;
-    }
-    if (this.qaJiraIssue.trim() && !qaJiraUrl) {
-      this.actionError.set('Informe uma chave ou um link válido para o Jira do QA.');
-      return;
-    }
-    const schedule = {
-      startAt: date.toISOString(), recurrence: this.scheduleRecurrence, screenIds,
-      browser: this.scheduleBrowser, reportDestinations: this.selectedDestinations(),
-      ...(devJiraUrl && { reportJiraUrl: devJiraUrl }),
-      ...(qaJiraUrl && { reportQaJiraUrl: qaJiraUrl }),
-    };
+    const schedule = { ...target, startAt: date.toISOString(), recurrence: this.scheduleRecurrence };
     this.mutate(this.api.createSchedule(this.projectId(), schedule), (saved) => {
       this.scheduleDate = '';
-      this.devJiraIssue = '';
-      this.qaJiraIssue = '';
-      this.scheduleScreenIds.set([]);
-      this.selectedDestinations.set([]);
+      this.resetExecutionTarget();
 
       if (saved.runStatus) {
         this.success.set('Agendamento registrado para execução.');
@@ -219,6 +203,46 @@ export class WorkspaceComponent {
     });
   }
 
+  runNow(): void {
+    if (!this.immediateRun) return;
+    const target = this.executionTarget();
+    if (!target) return;
+    this.mutate(this.api.runCypress(target), () => {
+      this.resetExecutionTarget();
+      this.scheduleEditorOpen.set(false);
+      this.executionFilter.set(null);
+      this.success.set('Execução adicionada à fila. Acompanhe o status na lista.');
+    }, 'Falha ao solicitar a execução. Atualize a lista antes de tentar novamente.');
+  }
+
+  private executionTarget(): RunCypress | null {
+    const screenIds = this.scheduleScreenIds();
+    if (this.saving() || !this.projectId() || !this.scheduleModule() || !screenIds.length) return null;
+    const devJiraUrl = this.jiraUrl(this.devJiraIssue);
+    const qaJiraUrl = this.jiraUrl(this.qaJiraIssue);
+    if ((this.needsDevJiraLink() || this.devJiraIssue.trim()) && !devJiraUrl) {
+      this.actionError.set('Informe uma chave ou um link válido para o Jira do Dev.');
+      return null;
+    }
+    if (this.qaJiraIssue.trim() && !qaJiraUrl) {
+      this.actionError.set('Informe uma chave ou um link válido para o Jira do QA.');
+      return null;
+    }
+    return {
+      screenIds,
+      browser: this.scheduleBrowser, reportDestinations: this.selectedDestinations(),
+      ...(devJiraUrl && { reportJiraUrl: devJiraUrl }),
+      ...(qaJiraUrl && { reportQaJiraUrl: qaJiraUrl }),
+    };
+  }
+
+  private resetExecutionTarget(): void {
+    this.devJiraIssue = '';
+    this.qaJiraIssue = '';
+    this.scheduleScreenIds.set([]);
+    this.selectedDestinations.set([]);
+  }
+
   jiraUrl(input: string): string | null {
     const value = input.trim();
     const key = value.match(/^[A-Z][A-Z0-9_]*-\d+$/i)?.[0]
@@ -229,7 +253,8 @@ export class WorkspaceComponent {
   }
 
   needsDevJiraLink(): boolean {
-    return this.scheduleRecurrence === 'ONCE' && this.selectedDestinations().some((destination) => destination !== 'EMAIL');
+    return (this.immediateRun || this.scheduleRecurrence === 'ONCE')
+      && this.selectedDestinations().some((destination) => destination !== 'EMAIL');
   }
 
   toggleDestination(destination: ReportDestination, selected: boolean): void {
@@ -296,7 +321,7 @@ export class WorkspaceComponent {
     });
   }
 
-  private mutate<T>(request: Observable<T>, afterSave: (result: T) => void): void {
+  private mutate<T>(request: Observable<T>, afterSave: (result: T) => void, failure = 'Falha ao salvar a alteração.'): void {
     this.saving.set(true);
     this.actionError.set('');
     this.success.set('');
@@ -308,7 +333,7 @@ export class WorkspaceComponent {
         afterSave(result);
         this.refresh();
       },
-      error: (error: unknown) => this.actionError.set(errorMessage(error, 'Falha ao salvar a alteração.')),
+      error: (error: unknown) => this.actionError.set(errorMessage(error, failure)),
     });
   }
 }

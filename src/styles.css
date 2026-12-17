@@ -386,6 +386,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .execution-totals > span { padding: 4px 8px; }
 
 .schedule-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.execution-editor-layout { margin-block-end: 18px; }
 .schedule-editor[hidden] { display: none; }
 .schedule-layout .schedule-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .schedule-panels .panel-heading { min-height: 40px; }

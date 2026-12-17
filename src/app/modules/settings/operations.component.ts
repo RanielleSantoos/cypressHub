@@ -19,7 +19,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
         </div>
         <dl class="settings-list">
           <div><dt>Projeto ativo</dt><dd>{{ projectName }}</dd></div>
-          <div><dt>Origem do catálogo</dt><dd>Pasta Cypress local</dd></div>
+          <div><dt>Origem do catálogo</dt><dd>Projeto Cypress configurado no backend</dd></div>
         </dl>
         <a mat-stroked-button routerLink="/integracoes">Ver Integrações</a>
       </section>
@@ -30,9 +30,10 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
         </div>
         <dl class="settings-list">
           <div><dt>Executor</dt><dd>Cypress</dd></div>
+          <div><dt>Disparo sob demanda</dt><dd>API do Hub</dd></div>
           <div><dt>Agendamento com execução</dt><dd>Uma vez</dd></div>
         </dl>
-        <a mat-stroked-button routerLink="/execucoes">Ver Execuções</a>
+        <a mat-stroked-button routerLink="/execucoes">Abrir Execuções</a>
       </section>
     </div>
   `,

@@ -180,6 +180,48 @@ describe('Exploração de telas e agendamentos', () => {
     http.verify();
   });
 
+  it('envia uma execução sob demanda pela API sem data ou frequência', async () => {
+    const { fixture, http } = setup('execucoes');
+    const view: HTMLElement = fixture.nativeElement;
+    const toggle = view.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    expect(toggle.textContent).toContain('Executar agora');
+    toggle.click();
+    fixture.detectChanges();
+    const form = view.querySelector<HTMLFormElement>('#schedule-editor form')!;
+    expect(form.querySelector('[name="date"], [name="recurrence"]')).toBeNull();
+
+    await fixture.whenStable();
+    const module = form.querySelector<HTMLSelectElement>('select[name="module"]')!;
+    module.selectedIndex = 1;
+    module.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const screen = Array.from(form.querySelectorAll<HTMLLabelElement>('.screen-choice-list label'))
+      .find((label) => label.textContent?.includes('Cargas'))!;
+    screen.querySelector('input')!.click();
+    view.querySelector<HTMLButtonElement>('button[data-status="FAILED"]')!.click();
+    await fixture.whenStable();
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(submit.disabled).toBe(false);
+    submit.click();
+    fixture.detectChanges();
+    expect(submit.disabled).toBe(true);
+
+    const request = http.expectOne({ method: 'POST', url: apiUrl + '/cypress/runs' });
+    expect(request.request.body).toEqual({ screenIds: ['loads'], browser: 'CHROME', reportDestinations: [] });
+    http.expectNone(workspaceUrl + '/schedules');
+    const run: Schedule = {
+      id: 'run', startAt: new Date().toISOString(), recurrence: 'ONCE', browser: 'CHROME',
+      screenIds: ['loads'], screenId: null, testId: null, runStatus: 'PENDING',
+    };
+    request.flush(run, { status: 202, statusText: 'Accepted' });
+    http.expectOne(workspaceUrl).flush({ screens, tests: [], schedules: [run] });
+    fixture.detectChanges();
+    expect(view.querySelector('#schedule-editor')).toBeNull();
+    expect(view.querySelector('.success-notice')?.textContent).toContain('Execução adicionada à fila');
+    expect(view.querySelector('.execution-row [data-status="PENDING"]')).not.toBeNull();
+    http.verify();
+  });
+
   it('expande o formulário de agendamento quando solicitado', () => {
     const { fixture, http } = setup('agenda');
     const view: HTMLElement = fixture.nativeElement;

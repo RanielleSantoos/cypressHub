@@ -20,7 +20,9 @@ npm.cmd start
 
 Inicie o projeto irmão `cypress-hub-backend` na porta 3000 e abra [Cypress Hub](http://localhost:4200). O **Dashboard** apresenta a saúde da API, os specs e as telas do projeto evologCypress.
 
-No menu lateral, use **Integrações** para importar a pasta local configurada no backend. **Casos de teste**, **Telas** e **Agendamentos** trabalham sobre o catálogo do evologCypress. **Execuções** mostra o andamento e os resultados das execuções locais agendadas.
+No menu lateral, use **Integrações** para sincronizar o projeto Cypress configurado no backend. **Casos de teste**, **Telas**, **Execuções** e **Agendamentos** trabalham sobre o catálogo do evologCypress.
+
+Em **Execuções → Executar agora**, escolha o módulo, as telas e o navegador. Se precisar, configure os destinos dos relatórios. **Enviar para a fila** chama `POST /api/cypress/runs` e a lista atualiza o status automaticamente. O disparo usa o executor local ou remoto configurado no backend. Para programar uma execução futura, use **Agendamentos**.
 
 No desktop, o botão ao lado do logotipo recolhe a barra lateral e mantém os atalhos por ícone. Em telas menores, use **Menu** para abrir a navegação.
 
@@ -28,7 +30,7 @@ Em **Relatórios**, busque PDFs de `cypress/relatorios` pelo nome do arquivo ou 
 
 **Casos de teste** exige um módulo e uma tela para consultar os casos. Em **Telas**, filtre por módulo e alterne entre lista e grade. Em **Agendamentos**, escolha um módulo e selecione telas entre os menus do módulo para registrar um horário.
 
-Abra [a prévia do login](http://localhost:4200/login) ou selecione **Login** no menu. A tela é visual e funciona sem a API. Os botões de entrada e recuperação exibem mensagens de prévia.
+Em modo `evolog`, o Hub usa a sessão emitida pela API após o login corporativo. O modo `local` é destinado ao desenvolvimento em loopback.
 
 ## Estrutura do frontend
 
@@ -46,7 +48,30 @@ A organização segue as áreas do ETMS 3.0 e usa Angular standalone. As rotas f
 
 ## Configuração e testes
 
-O build de desenvolvimento lê a URL pública de `src/environments/environment.development.ts`. O build padrão usa `/api` na mesma origem da aplicação. Em um servidor estático, configure fallback para `index.html` nas rotas Angular e encaminhamento de `/api` para o backend. O frontend não recebe segredos.
+O build de desenvolvimento lê a URL pública de `src/environments/environment.development.ts`. O build padrão acessa `/api` na origem do site.
+
+## Implantação do Cypress Hub como site próprio
+
+Publique o Angular na raiz do site, como no ETMS e no Tracking. O endereço `https://cypresshub.exemplo.interno` é ilustrativo. Substitua-o pelo endereço HTTPS do site nos dois ambientes.
+
+```powershell
+npm.cmd run build
+```
+
+| Caminho público | Destino |
+| --- | --- |
+| `/api/*` | Encaminhar ao `cypressHubServer` preservando `/api` e o restante do caminho. Aplicar esta regra antes do fallback do Angular. |
+| `/*` | Servir `dist/cypress-hub-frontend/browser`, com fallback para `index.html` nas rotas Angular. |
+
+No `.env` do `cypressHubServer`, configure `FRONTEND_ORIGIN=https://cypresshub.exemplo.interno` e `CYPRESS_EXECUTION_MODE=remote`. Na VM do evologCypress, configure `CYPRESS_HUB_URL=https://cypresshub.exemplo.interno` no `.env.agent`. A VM inicia as conexões e envia resultados e PDFs pela API. O proxy precisa aceitar até 20 MiB por PDF. Consulte `docs/INTEGRACAO-EVOLOG.md` no backend para as demais variáveis e a preparação da VM.
+
+### Banco Oracle do Evolog
+
+Configure o backend com `HUB_DATABASE=oracle`, `HUB_AUTH_MODE=evolog` e `CYPRESS_EXECUTION_MODE=remote`. O servidor usa o validador corporativo para confirmar a identidade e o acesso ao Hub. As sessões, o catálogo, os agendamentos e os resultados das execuções solicitadas pelo Hub ficam no Oracle. O agente da VM se comunica com a API por HTTPS.
+
+Consulte `docs/LOGIN-EVOLOG.md` no repositório `cypressHubServer` para configurar o serviço de autenticação e a conexão Oracle. Aplique os scripts `oracle/001_cypress_hub_session.sql` e `oracle/002_cypress_hub.sql` uma vez no mesmo schema. As credenciais do banco ficam apenas no backend.
+
+## Verificação local
 
 No Git Bash:
 
