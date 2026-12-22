@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { CypressCatalog, errorMessage, HubApi } from '../../services/hub-api';
+import { HubToast } from '../../services/hub-toast';
 
 @Component({
   imports: [MatButtonModule, RouterLink],
@@ -53,19 +54,16 @@ import { CypressCatalog, errorMessage, HubApi } from '../../services/hub-api';
           <a mat-stroked-button routerLink="/specs">Ver specs e casos de teste</a>
         </section>
       </div>
-      @if (synced()) {
-        <p class="notice success-notice sync-result" role="status">Catálogo atualizado com {{ data.specs }} specs disponíveis.</p>
-      }
     }
   `,
 })
 export class IntegrationsComponent {
   private readonly api = inject(HubApi);
+  private readonly toast = inject(HubToast);
   private readonly destroyRef = inject(DestroyRef);
   readonly catalog = signal<CypressCatalog | null>(null);
   readonly loading = signal(true);
   readonly syncing = signal(false);
-  readonly synced = signal(false);
   readonly error = signal('');
 
   constructor() {
@@ -87,7 +85,6 @@ export class IntegrationsComponent {
   sync(): void {
     if (this.syncing()) return;
     this.error.set('');
-    this.synced.set(false);
     this.syncing.set(true);
     this.api.syncCatalog().pipe(
       takeUntilDestroyed(this.destroyRef),
@@ -95,9 +92,9 @@ export class IntegrationsComponent {
     ).subscribe({
       next: (catalog) => {
         this.catalog.set(catalog);
-        this.synced.set(true);
+        this.toast.show('success', 'Catálogo atualizado. Specs disponíveis: ' + catalog.specs + '.');
       },
-      error: (error: unknown) => this.error.set(errorMessage(error, 'Falha ao sincronizar o catálogo.')),
+      error: (error: unknown) => this.toast.show('error', errorMessage(error, 'Falha ao sincronizar o catálogo.')),
     });
   }
 }

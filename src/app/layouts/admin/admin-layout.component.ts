@@ -5,6 +5,7 @@ import { IsActiveMatchOptions, Router, RouterLink, RouterLinkActive, RouterOutle
 import { finalize } from 'rxjs';
 import { errorMessage } from '../../services/hub-api';
 import { HubAuth } from '../../services/hub-auth';
+import { HubToast } from '../../services/hub-toast';
 
 const activeOptions: IsActiveMatchOptions = {
   paths: 'exact', queryParams: 'ignored', matrixParams: 'ignored', fragment: 'ignored',
@@ -19,8 +20,8 @@ const activeOptions: IsActiveMatchOptions = {
 export class AdminLayoutComponent {
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
+  private readonly toast = inject(HubToast);
   readonly auth = inject(HubAuth);
-  readonly logoutError = signal('');
   readonly signingOut = signal(false);
 
   readonly menuOpen = signal(false);
@@ -55,10 +56,9 @@ export class AdminLayoutComponent {
   logout(): void {
     if (this.signingOut()) return;
     this.signingOut.set(true);
-    this.logoutError.set('');
     this.auth.logout().pipe(finalize(() => this.signingOut.set(false))).subscribe({
       next: () => void this.router.navigate(['/login']),
-      error: (error: unknown) => this.logoutError.set(errorMessage(error, 'Não foi possível encerrar a sessão.')),
+      error: (error: unknown) => this.toast.show('error', errorMessage(error, 'Não foi possível encerrar a sessão.')),
     });
   }
 }

@@ -8,7 +8,7 @@
   </button>
 </section>
 
-@if (error()) {
+@if (error() && !reports().length) {
   <p class="notice error-notice" role="alert">{{ error() }}</p>
 }
 

@@ -14,10 +14,16 @@ import { Schedule, TestCase } from '../../models/workspace.models';
 const apiUrl = environment.apiBaseUrl;
 const project = { id: 'project', name: 'evologCypress' };
 const workspaceUrl = apiUrl + '/projects/' + project.id + '/workspace';
+const executionsUrl = workspaceUrl + '/executions';
+
+function expectWorkspace(http: HttpTestingController, section: string) {
+  const url = section === 'execucoes' ? executionsUrl : workspaceUrl;
+  return http.expectOne((request) => request.method === 'GET' && request.url === url);
+}
 const screens = [
   { id: 'loads', name: 'Cargas', sourceDirectory: 'cypress/e2e/modETMS/Relatorios/cargas', route: null },
   { id: 'routes', name: 'Rotas', sourceDirectory: 'cypress/e2e/modETMS/Cadastros/rotas', route: null },
-  { id: 'driver', name: 'Motoristas', sourceDirectory: 'cypress/e2e/modTracking/Cadastros/motoristas', route: null },
+  { id: 'returns', name: 'Devolução', sourceDirectory: 'cypress/e2e/modLogisticaReversa/devolucao', route: null },
 ];
 
 function setup(section: 'agenda' | 'execucoes' | 'specs', schedules: Schedule[] = [], tests: TestCase[] = []) {
@@ -30,9 +36,10 @@ function setup(section: 'agenda' | 'execucoes' | 'specs', schedules: Schedule[] 
   const fixture = TestBed.createComponent(WorkspaceComponent);
   const http = TestBed.inject(HttpTestingController);
   http.expectOne(apiUrl + '/cypress').flush({ project });
-  http.expectOne(workspaceUrl).flush({ screens, tests, schedules });
+  const request = expectWorkspace(http, section);
+  request.flush({ screens, tests, schedules });
   fixture.detectChanges();
-  return { fixture, http };
+  return { fixture, http, request };
 }
 
 describe('Exploração de specs e agendamentos', () => {
@@ -55,7 +62,7 @@ describe('Exploração de specs e agendamentos', () => {
     fixture.componentInstance.screenModuleFilter.set('folder:modETMS');
     fixture.detectChanges();
     expect(view.querySelectorAll('.screens-grid .spec-action')).toHaveLength(2);
-    expect(view.textContent).not.toContain('Motoristas');
+    expect(view.textContent).not.toContain('Devolução');
 
     view.querySelector<HTMLButtonElement>('[aria-label="Ver em lista"]')!.click();
     fixture.detectChanges();
@@ -91,21 +98,57 @@ describe('Exploração de specs e agendamentos', () => {
     vi.useFakeTimers();
     try {
       const schedule: Schedule = {
-        id: 'schedule', startAt: '2026-11-30T13:15:00Z', recurrence: 'ONCE',
-        screenId: null, screenIds: ['loads'], testId: null, browser: 'CHROME', reportDestinations: [],
-        runStatus: 'RUNNING', runEnvironment: 'qas', runStartedAt: '2026-11-30T13:15:04Z',
+        id: 'schedule', startAt: new Date(Date.now() - 60_000).toISOString(), recurrence: 'ONCE',
+        screenId: null, screenIds: ['routes', 'loads'], testId: null, browser: 'CHROME', reportDestinations: [],
+        runStatus: 'RUNNING', runEnvironment: 'qas', runStartedAt: new Date(Date.now() - 30_000).toISOString(),
       };
       const { fixture, http } = setup(section, [schedule]);
       const view: HTMLElement = fixture.nativeElement;
       if (section === 'execucoes') {
         expect(view.querySelector('a[href="/relatorios"]')?.textContent).toContain('Ver relatórios em PDF');
-        expect(view.querySelector('form')).toBeNull();
+        expect(view.querySelector('#schedule-editor form')).toBeNull();
       }
       const panel = view.querySelector('[aria-labelledby="executions-title"]')!;
       expect(panel.querySelector('[data-status="RUNNING"]')?.textContent).toContain('Executando');
+      expect(panel.querySelector('summary .execution-title')?.textContent).toBe('ETMS');
+      expect(panel.querySelector('summary time')).toBeNull();
+      const times = panel.querySelectorAll('.execution-metadata time');
+      expect(Array.from(times, time => time.getAttribute('datetime'))).toEqual([schedule.startAt, schedule.runStartedAt]);
+      if (section === 'execucoes') {
+        expect(panel.querySelector('progress')?.hasAttribute('value')).toBe(false);
+        expect(panel.querySelector('.execution-progress')?.textContent).toContain('Sem percentual');
+      } else {
+        expect(panel.querySelector('.execution-progress')).toBeNull();
+      }
+      for (const runProgress of [0, 48, 99]) {
+        vi.advanceTimersByTime(5000);
+        expectWorkspace(http, section).flush({ screens, tests: [], schedules: [{ ...schedule, runProgress }] });
+        fixture.detectChanges();
+        if (section === 'execucoes') {
+          expect(panel.querySelector('progress')?.value).toBe(runProgress);
+          expect(panel.querySelector('.execution-progress strong')?.textContent).toBe(runProgress + '%');
+        } else {
+          expect(panel.querySelector('.execution-progress')).toBeNull();
+        }
+      }
+      const screenToggle = panel.querySelector<HTMLButtonElement>('.execution-screens button')!;
+      expect(screenToggle.textContent?.trim()).toBe('2 telas selecionadas');
+      const names = panel.querySelector<HTMLElement>('.execution-screens > span')!;
+      const card = panel.querySelector('details')!;
+      const initiallyOpen = card.open;
+      expect(names.hidden).toBe(true);
+      screenToggle.click();
+      fixture.detectChanges();
+      expect(names.hidden).toBe(false);
+      expect(names.textContent).toBe('Cargas, Rotas');
+      expect(screenToggle.getAttribute('aria-expanded')).toBe('true');
+      expect(card.open).toBe(initiallyOpen);
+      screenToggle.click();
+      fixture.detectChanges();
+      expect(names.hidden).toBe(true);
 
       vi.advanceTimersByTime(5000);
-      http.expectOne(workspaceUrl).flush({
+      expectWorkspace(http, section).flush({
         screens, tests: [], schedules: [{
           ...schedule, runStatus: 'FAILED',
           runSummary: {
@@ -125,14 +168,34 @@ describe('Exploração de specs e agendamentos', () => {
         return;
       }
       expect(panel.querySelector('[data-status="FAILED"]')?.textContent?.trim()).toBe('Reprovado');
+      expect(panel.querySelector('.execution-progress')).toBeNull();
+      expect(panel.querySelector('summary')?.textContent).not.toContain('100%');
       const details = panel.querySelector('details')!;
       expect(details.open).toBe(false);
       expect(Array.from(details.querySelectorAll('summary .execution-totals strong'), (item) => item.textContent)).toEqual(['34', '1', '1']);
       details.open = true;
+      const [failed, skipped] = details.querySelectorAll('.execution-scenarios details') as NodeListOf<HTMLDetailsElement>;
+      expect(failed.open).toBe(false);
+      expect(skipped.open).toBe(false);
+      failed.querySelector('summary')!.click();
+      expect(failed.open).toBe(true);
+      expect(skipped.open).toBe(false);
+      failed.querySelector('summary')!.click();
+      skipped.querySelector('summary')!.click();
+      expect(failed.open).toBe(false);
+      expect(skipped.open).toBe(true);
+      expect(details.open).toBe(true);
       expect(details.textContent).toContain('Filtro Remetente');
       expect(details.textContent).not.toContain('Nenhum registro encontrado.');
       expect(details.textContent).toContain('Filtro Produto');
       expect(details.querySelector('.execution-metadata [data-status="SENT"]')?.textContent?.trim()).toBe('Concluído');
+      vi.advanceTimersByTime(5000);
+      expectWorkspace(http, section).flush({ screens, tests: [], schedules: [
+        { ...schedule, runStatus: 'CANCELLED', runProgress: 62 },
+      ] });
+      fixture.detectChanges();
+      expect(panel.querySelector('[data-status="CANCELLED"]')).not.toBeNull();
+      expect(panel.querySelector('.execution-progress')).toBeNull();
       http.verify();
     } finally {
       vi.useRealTimers();
@@ -150,9 +213,9 @@ describe('Exploração de specs e agendamentos', () => {
       };
       const schedules: Schedule[] = [
         queued,
-        { ...queued, id: 'running', runStatus: 'RUNNING', screenIds: ['routes'] },
-        { ...queued, id: 'approved', runStatus: 'PASSED', screenIds: ['driver'] },
-        { ...queued, id: 'failed', runStatus: 'FAILED', screenIds: ['driver'] },
+        { ...queued, id: 'running', runStatus: 'RUNNING', screenIds: ['returns'] },
+        { ...queued, id: 'approved', runStatus: 'PASSED', screenIds: ['returns'] },
+        { ...queued, id: 'failed', runStatus: 'FAILED', screenIds: ['returns'] },
         { ...queued, id: 'recurring', recurrence: 'WEEKLY', runStatus: null },
         { ...queued, id: 'planned', runStatus: null, startAt: upcoming },
       ];
@@ -174,7 +237,9 @@ describe('Exploração de specs e agendamentos', () => {
       expect(previousButton.getAttribute('aria-pressed')).toBe('true');
       expect(labels()).toEqual(['Horário passou sem execução', 'Reprovada', 'Aprovada']);
       expect(view.querySelectorAll('.execution-row')).toHaveLength(1);
-      expect(view.querySelector('.execution-title')?.textContent).toBe('Rotas');
+      expect(view.querySelector('.execution-title')?.textContent).toBe('Logística Reversa');
+      expect(view.querySelector('.execution-screens button')?.textContent?.trim()).toBe('1 tela selecionada');
+      expect(view.querySelector('.execution-screens > span')?.textContent).toBe('Devolução');
 
       upcomingButton.click();
       fixture.detectChanges();
@@ -185,9 +250,66 @@ describe('Exploração de specs e agendamentos', () => {
     }
   });
 
+  it('aplica módulo e período pela API somente ao filtrar e restaura os últimos 30 dias', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 22, 12));
+    try {
+      const run: Schedule = {
+        id: 'current', startAt: new Date(2026, 11, 22, 12).toISOString(), recurrence: 'ONCE',
+        screenIds: ['loads'], screenId: null, testId: null, browser: 'CHROME', runStatus: 'PASSED',
+      };
+      const schedules: Schedule[] = [run, { ...run, id: 'returns', screenIds: ['returns'], runStatus: 'FAILED' }];
+      const { fixture, http, request } = setup('execucoes', schedules);
+      await fixture.whenStable();
+      const view: HTMLElement = fixture.nativeElement;
+      const module = view.querySelector<HTMLSelectElement>('select[name="executionModule"]')!;
+      const start = view.querySelector<HTMLInputElement>('input[name="executionStart"]')!;
+      const end = view.querySelector<HTMLInputElement>('input[name="executionEnd"]')!;
+      const filter = view.querySelector<HTMLButtonElement>('.execution-filters button[type="submit"]')!;
+      const rows = () => view.querySelectorAll('.execution-row');
+      expect(view.querySelectorAll('.execution-filters mat-date-range-input')).toHaveLength(1);
+      expect(request.request.params.get('from')).toBe(new Date(2026, 10, 23).toISOString());
+      expect(request.request.params.get('until')).toBe(new Date(2026, 11, 23).toISOString());
+      expect(rows()).toHaveLength(2);
+
+      module.value = 'folder:modETMS';
+      module.dispatchEvent(new Event('change'));
+      start.value = '22/12/2026';
+      start.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      http.expectNone((request) => request.url === executionsUrl);
+      expect(rows()).toHaveLength(2);
+      filter.click();
+      const filtered = expectWorkspace(http, 'execucoes');
+      expect(filtered.request.params.get('moduleId')).toBe('folder:modETMS');
+      expect(filtered.request.params.get('from')).toBe(new Date(2026, 11, 22).toISOString());
+      expect(filtered.request.params.get('until')).toBe(new Date(2026, 11, 23).toISOString());
+      filtered.flush({ screens, tests: [], schedules: [run] });
+      fixture.detectChanges();
+      expect(rows()).toHaveLength(1);
+      expect(view.querySelector('.overview-cards [data-status="FAILED"] strong')?.textContent).toBe('0');
+
+      end.value = '21/12/2026';
+      end.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(filter.disabled).toBe(true);
+      expect(rows()).toHaveLength(1);
+      view.querySelector<HTMLButtonElement>('.execution-filter-actions button[type="button"]')!.click();
+      const restored = expectWorkspace(http, 'execucoes');
+      expect(restored.request.params.get('moduleId')).toBeNull();
+      expect(restored.request.params.get('from')).toBe(new Date(2026, 10, 23).toISOString());
+      restored.flush({ screens, tests: [], schedules });
+      fixture.detectChanges();
+      expect(rows()).toHaveLength(2);
+      http.verify();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('filtra a lista ao clicar em um cartão de Execuções', () => {
     const schedule: Schedule = {
-      id: 'passed', startAt: '2026-11-30T13:15:00Z', recurrence: 'ONCE',
+      id: 'passed', startAt: new Date(Date.now() - 60_000).toISOString(), recurrence: 'ONCE',
       screenId: null, screenIds: ['loads'], testId: null, browser: 'CHROME', reportDestinations: [], runStatus: 'PASSED',
     };
     const { fixture, http } = setup('execucoes', [schedule, { ...schedule, id: 'failed', runStatus: 'FAILED' }]);
@@ -238,7 +360,7 @@ describe('Exploração de specs e agendamentos', () => {
       screenIds: ['loads'], screenId: null, testId: null, runStatus: 'PENDING',
     };
     request.flush(run, { status: 202, statusText: 'Accepted' });
-    http.expectOne(workspaceUrl).flush({ screens, tests: [], schedules: [run] });
+    expectWorkspace(http, 'execucoes').flush({ screens, tests: [], schedules: [run] });
     fixture.detectChanges();
     expect(view.querySelector('#schedule-editor')).toBeNull();
     expect(view.querySelector('.success-notice')?.textContent).toContain('Execução adicionada à fila');
@@ -261,7 +383,7 @@ describe('Exploração de specs e agendamentos', () => {
 
   it('distingue os anexos confirmados do comentário que falhou', () => {
     const { fixture, http } = setup('execucoes', [{
-      id: 'jira', startAt: '2026-11-30T13:15:00Z', recurrence: 'ONCE',
+      id: 'jira', startAt: new Date(Date.now() - 60_000).toISOString(), recurrence: 'ONCE',
       screenId: null, screenIds: ['loads'], testId: null, browser: 'CHROME', reportDestinations: ['JIRA'],
       runStatus: 'PASSED', reportPublishStatus: 'FAILED',
       reportJiraAttachmentStatus: 'SENT', reportJiraCommentStatus: 'FAILED',
@@ -275,7 +397,7 @@ describe('Exploração de specs e agendamentos', () => {
 
   it('mostra cada mensagem de erro na dica do seu status', async () => {
     const { fixture, http } = setup('execucoes', [{
-      id: 'schedule', startAt: '2026-11-30T13:15:00Z', recurrence: 'ONCE',
+      id: 'schedule', startAt: new Date(Date.now() - 60_000).toISOString(), recurrence: 'ONCE',
       screenId: null, screenIds: ['loads'], testId: null, browser: 'CHROME', reportDestinations: ['EMAIL'],
       runStatus: 'FAILED', runError: 'Falha ao iniciar o Cypress.',
       reportEmailStatus: 'FAILED', reportEmailError: 'Não foi possível enviar o relatório.',
@@ -298,6 +420,38 @@ describe('Exploração de specs e agendamentos', () => {
     http.verify();
   });
 
+  it.each(['agenda', 'execucoes'] as const)('confirma e cancela o teste ativo em %s', async (section) => {
+    const run: Schedule = {
+      id: 'run', startAt: new Date().toISOString(), recurrence: 'ONCE', runStatus: 'RUNNING',
+      screenId: null, screenIds: ['loads'], testId: null, browser: 'CHROME', reportDestinations: [],
+    };
+    const { fixture, http } = setup(section, [run]);
+    const view: HTMLElement = fixture.nativeElement;
+    const overlay = TestBed.inject(OverlayContainer).getContainerElement();
+    const cancel = view.querySelector<HTMLButtonElement>('.execution-row button.danger-action')!;
+    expect(cancel.textContent?.trim()).toBe('Cancelar execução');
+    expect(cancel.hasAttribute('mat-stroked-button')).toBe(true);
+    cancel.click();
+    TestBed.tick();
+    const url = workspaceUrl + '/schedules/run/cancel';
+    http.expectNone(url);
+    const dialog = overlay.querySelector('[role="alertdialog"]')!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Cancelar execução?');
+    expect(dialog.querySelector('mat-dialog-content')?.textContent?.trim()).toBe(
+      'O agente interromperá os testes na próxima comunicação com o Hub. A execução ficará no histórico.',
+    );
+    const buttons = dialog.querySelectorAll<HTMLButtonElement>('mat-dialog-actions button[mat-stroked-button]');
+    expect(Array.from(buttons, button => button.textContent?.trim())).toEqual(['Voltar', 'Cancelar execução']);
+    buttons[1].click();
+    await expect.poll(() => overlay.querySelector('[role="alertdialog"]')).toBeNull();
+    http.expectOne({ method: 'POST', url }).flush(null, { status: 204, statusText: 'No Content' });
+    expectWorkspace(http, section).flush({ screens, tests: [], schedules: [{ ...run, runStatus: 'CANCELLED' }] });
+    fixture.detectChanges();
+    expect(view.querySelector('.execution-row button.danger-action')).toBeNull();
+    if (section === 'execucoes') expect(view.querySelector('.execution-row .execution-status')?.textContent).toBe('Cancelada');
+    http.verify();
+  });
+
   it('remove o agendamento somente após confirmar no modal', async () => {
     const { fixture, http } = setup('agenda', [{
       id: 'schedule', startAt: new Date(Date.now() + 3600000).toISOString(), recurrence: 'ONCE',
@@ -312,8 +466,8 @@ describe('Exploração de specs e agendamentos', () => {
     TestBed.tick();
     const dialog = overlay.querySelector('[role="alertdialog"]')!;
     expect(dialog.closest('.schedule-removal-dialog')).not.toBeNull();
-    expect(dialog.querySelector('h2')?.textContent).toBe('Remover agendamento?');
-    expect(dialog.querySelector('mat-dialog-content')?.textContent).toContain('Cargas');
+    expect(dialog.querySelector('h2')?.textContent).toBe('Cancelar agendamento?');
+    expect(dialog.querySelector('mat-dialog-content')?.textContent?.trim()).toBe('O agendamento será removido da agenda.');
     http.expectNone(deleteRequest);
 
     dialog.querySelector('button')!.click();
@@ -328,7 +482,7 @@ describe('Exploração de specs e agendamentos', () => {
     http.expectOne(workspaceUrl).flush({ screens, tests: [], schedules: [] });
     fixture.detectChanges();
 
-    expect(view.textContent).toContain('Agendamento removido.');
+    expect(view.textContent).toContain('Agendamento cancelado.');
     http.verify();
   });
 

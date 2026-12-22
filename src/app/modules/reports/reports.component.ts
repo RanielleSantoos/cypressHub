@@ -5,6 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { finalize } from 'rxjs';
 import { CypressReport, errorMessage, HubApi } from '../../services/hub-api';
+import { HubToast } from '../../services/hub-toast';
 import { ReportDialogComponent } from './report-dialog/report-dialog.component';
 
 @Component({
@@ -15,6 +16,7 @@ import { ReportDialogComponent } from './report-dialog/report-dialog.component';
 export class ReportsComponent {
   protected readonly api = inject(HubApi);
   private readonly dialog = inject(MatDialog);
+  private readonly toast = inject(HubToast);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly reports = signal<CypressReport[]>([]);
@@ -50,7 +52,11 @@ export class ReportsComponent {
       finalize(() => this.loading.set(false)),
     ).subscribe({
       next: (reports) => this.reports.set(reports.filter((report) => /\.pdf$/i.test(report.path))),
-      error: (error: unknown) => this.error.set(errorMessage(error, 'Falha ao consultar os relatórios.')),
+      error: (error: unknown) => {
+        const message = errorMessage(error, 'Falha ao consultar os relatórios.');
+        this.error.set(message);
+        if (this.reports().length) this.toast.show('error', message);
+      },
     });
   }
 }

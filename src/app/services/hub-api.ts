@@ -18,6 +18,12 @@ export interface CypressCatalog {
   screens: number;
 }
 
+export interface ExecutionFilters {
+  from: string;
+  until: string;
+  moduleId?: string;
+}
+
 export interface CypressReport {
   id: string;
   path: string;
@@ -75,6 +81,12 @@ export class HubApi {
     return this.http.get<Workspace>(this.workspaceUrl(projectId), this.options);
   }
 
+  executions(projectId: string, filters: ExecutionFilters) {
+    return this.http.get<Workspace>(this.workspaceUrl(projectId) + '/executions', {
+      ...this.options, params: { ...filters },
+    });
+  }
+
   createScreen(projectId: string, screen: { name: string; route: string }) {
     return this.http.post(this.workspaceUrl(projectId) + '/screens', screen, this.options);
   }
@@ -85,6 +97,10 @@ export class HubApi {
 
   runCypress(run: RunCypress) {
     return this.http.post<Schedule>(this.url + '/cypress/runs', run, this.options);
+  }
+
+  cancelRun(projectId: string, id: string) {
+    return this.http.post<void>(this.workspaceUrl(projectId) + '/schedules/' + encodeURIComponent(id) + '/cancel', {}, this.options);
   }
 
   removeSchedule(projectId: string, id: string) {

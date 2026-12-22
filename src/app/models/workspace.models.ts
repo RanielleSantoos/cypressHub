@@ -15,7 +15,11 @@ export interface TestCase {
 }
 
 export type Recurrence = 'ONCE' | 'DAILY' | 'WEEKLY';
-export type ScheduleRunStatus = 'PENDING' | 'RUNNING' | 'PASSED' | 'FAILED';
+export const scheduleRecurrenceNames: Record<Recurrence, string> = {
+  ONCE: 'Uma vez', DAILY: 'Diária', WEEKLY: 'Semanal',
+};
+export const scheduleRecurrences = Object.keys(scheduleRecurrenceNames) as Recurrence[];
+export type ScheduleRunStatus = 'PENDING' | 'RUNNING' | 'PASSED' | 'FAILED' | 'CANCELLED';
 export type ReportDeliveryStatus = 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED';
 
 export interface RunSummary {
@@ -29,6 +33,7 @@ export type ScheduleBrowser = 'CHROME' | 'EDGE' | 'FIREFOX' | 'ELECTRON';
 export const scheduleBrowserNames: Record<ScheduleBrowser, string> = {
   CHROME: 'Google Chrome', EDGE: 'Microsoft Edge', FIREFOX: 'Mozilla Firefox', ELECTRON: 'Electron',
 };
+export const scheduleBrowsers = Object.keys(scheduleBrowserNames) as ScheduleBrowser[];
 export type ReportDestination = 'EMAIL' | 'JIRA' | 'CONFLUENCE';
 
 interface SchedulePreferences {
@@ -60,6 +65,7 @@ export interface Schedule extends Omit<SchedulePreferences, 'reportDestinations'
   runStatus?: ScheduleRunStatus | null;
   runEnvironment?: string | null;
   runStartedAt?: string | null;
+  runProgress?: number;
   runFinishedAt?: string | null;
   runError?: string | null;
   runSummary?: RunSummary | null;

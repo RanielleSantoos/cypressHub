@@ -55,6 +55,7 @@ it('mostra os indicadores e abre os detalhes da execução selecionada no gráfi
   const details = view.querySelector<HTMLDetailsElement>('hub-execution-list details')!;
   expect(bars[1].getAttribute('aria-pressed')).toBe('true');
   expect(details.open).toBe(true);
+  expect(details.querySelector('.execution-progress, .execution-complete')).toBeNull();
   expect(details.querySelector('summary')?.textContent).toContain('Cargas');
   expect(details.querySelector('[data-status="FAILED"]')?.textContent?.trim()).toBe('Reprovado');
   expect(details.querySelector('.execution-totals')?.textContent).toContain('34');

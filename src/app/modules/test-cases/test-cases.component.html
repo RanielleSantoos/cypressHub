@@ -25,7 +25,7 @@
       @if (file.specAvailable && file.specPath) {
         <label class="field case-search">
           <span>Buscar casos</span>
-          <input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Nome, grupo ou linha">
+          <input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Caso, grupo, coluna ou linha">
         </label>
       }
     </div>
@@ -43,26 +43,37 @@
     } @else {
       <p class="muted case-summary" aria-live="polite">{{ visibleCases().length }} de {{ cases.value().length }} casos</p>
       @if (visibleCases().length) {
-        <table class="case-table" aria-label="Casos declarados na spec">
-          <thead><tr>
-            <th scope="col">Caso de teste</th>
-            <th scope="col" class="case-spec-column">Grupo</th>
-            <th scope="col" class="case-count-column">Linha</th>
-          </tr></thead>
-          <tbody>
-            @for (item of visibleCases(); track item) {
-              <tr>
-                <th scope="row">
-                  {{ item.name }}
-                  @if (item.dynamic) { <span class="state-tag tag-neutral">Dinâmico</span> }
-                  <span class="muted case-spec-inline">{{ item.suite }}</span>
-                </th>
-                <td class="case-spec-column">{{ item.suite || '—' }}</td>
-                <td>{{ item.line }}</td>
-              </tr>
+        @for (group of groups(); track group) {
+          <details class="case-group" open>
+            <summary>
+              <span class="case-group-name">
+                @if (group.parent) { <span class="muted">{{ group.parent }}</span> }
+                {{ group.title }}
+              </span>
+              <span class="state-tag tag-neutral">{{ group.count }} {{ group.count === 1 ? 'caso' : 'casos' }}</span>
+            </summary>
+            @for (section of group.sections; track section.title) {
+              <table class="case-table" [attr.aria-label]="section.title ? null : group.suite || group.title">
+                @if (section.title) { <caption>{{ section.title }}</caption> }
+                <thead><tr>
+                  <th scope="col">{{ section.title ? 'Coluna' : 'Caso de teste' }}</th>
+                  <th scope="col" class="case-count-column">Linha</th>
+                </tr></thead>
+                <tbody>
+                  @for (item of section.rows; track $index) {
+                    <tr>
+                      <th scope="row">
+                        {{ item.name }}
+                        @if (item.dynamic) { <span class="state-tag tag-neutral">Dinâmico</span> }
+                      </th>
+                      <td>{{ item.line }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
             }
-          </tbody>
-        </table>
+          </details>
+        }
       } @else {
         <p class="inner-empty">Nenhum caso corresponde à busca.</p>
       }

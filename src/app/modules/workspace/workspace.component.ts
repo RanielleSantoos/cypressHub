@@ -1,22 +1,55 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Component, computed, DestroyRef, inject, signal, TemplateRef, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, inject, Injectable, signal, TemplateRef, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { DateAdapter, MAT_DATE_LOCALE, NativeDateAdapter, provideNativeDateAdapter } from '@angular/material/core';
+import { MatDatepickerModule } from '@angular/material/datepicker';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize, interval, Observable, Subscription } from 'rxjs';
-import { errorMessage, HubApi } from '../../services/hub-api';
+import { errorMessage, ExecutionFilters, HubApi } from '../../services/hub-api';
+import { ExecutionDefaults } from '../../services/execution-defaults';
+import { HubToast } from '../../services/hub-toast';
 import { TestCasesComponent } from '../test-cases/test-cases.component';
 import { ExecutionListComponent } from '../../components/execution-list/execution-list.component';
 import { groupScreenMenus, groupScreens } from '../../shared/utils/screen-groups';
-import { Recurrence, ReportDestination, RunCypress, Schedule, ScheduleBrowser, scheduleBrowserNames, ScheduleRunStatus, TestCase, Workspace } from '../../models/workspace.models';
+import { ReportDestination, RunCypress, Schedule, scheduleBrowserNames, scheduleBrowsers, scheduleRecurrenceNames, scheduleRecurrences, ScheduleRunStatus, TestCase, Workspace } from '../../models/workspace.models';
 
 type Section = 'agenda' | 'execucoes' | 'specs';
 
 function searchable(value: string): string {
   return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+@Injectable()
+class ExecutionDateAdapter extends NativeDateAdapter {
+  override parse(value: unknown): Date | null {
+    if (typeof value !== 'string' || !value.trim()) return super.parse(value);
+    const parts = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value.trim());
+    if (!parts) return this.invalid();
+    const [, day, month, year] = parts.map(Number);
+    const date = new Date(0);
+    date.setFullYear(year, month - 1, day);
+    date.setHours(0, 0, 0, 0);
+    return year > 0 && date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+      ? date : this.invalid();
+  }
+}
+
+function recentExecutionDates(): { start: Date; end: Date } {
+  const end = new Date();
+  end.setHours(0, 0, 0, 0);
+  const start = new Date(end);
+  start.setDate(start.getDate() - 29);
+  return { start, end };
+}
+
+function executionFilters(start: Date, end: Date, moduleId?: string): ExecutionFilters {
+  const until = new Date(end);
+  until.setDate(until.getDate() + 1);
+  return { from: start.toISOString(), until: until.toISOString(), ...(moduleId && { moduleId }) };
 }
 
 const descriptions: Record<Section, string> = {
@@ -26,15 +59,19 @@ const descriptions: Record<Section, string> = {
 };
 
 @Component({
-  imports: [TestCasesComponent, DatePipe, ExecutionListComponent, FormsModule, MatButtonModule, MatDialogModule, NgTemplateOutlet, RouterLink],
+  imports: [TestCasesComponent, DatePipe, ExecutionListComponent, FormsModule, MatButtonModule, MatDatepickerModule,
+    MatDialogModule, MatFormFieldModule, NgTemplateOutlet, RouterLink],
+  providers: [provideNativeDateAdapter(), { provide: MAT_DATE_LOCALE, useValue: 'pt-BR' },
+    { provide: DateAdapter, useClass: ExecutionDateAdapter }],
   templateUrl: './workspace.component.html',
 })
 export class WorkspaceComponent {
   private readonly api = inject(HubApi);
+  private readonly executionDefaults = inject(ExecutionDefaults).read();
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
   private readonly dialog = inject(MatDialog);
-  private readonly snackBar = inject(MatSnackBar);
+  private readonly toast = inject(HubToast);
   private readonly removeScheduleDialog = viewChild.required<TemplateRef<{ $implicit: Schedule }>>('removeScheduleDialog');
   private workspaceRequest?: Subscription;
 
@@ -49,9 +86,7 @@ export class WorkspaceComponent {
   readonly loading = signal(false);
   readonly loadError = signal('');
   readonly saving = signal(false);
-  readonly actionError = signal('');
-  readonly success = signal('');
-  readonly executionRefreshFailed = signal(false);
+  private executionRefreshFailed = false;
   readonly screenModuleFilter = signal<string | null>(null);
   readonly specSearch = signal('');
   readonly availability = signal<'all' | 'available' | 'missing'>('all');
@@ -62,12 +97,23 @@ export class WorkspaceComponent {
   readonly scheduleMenu = signal<string | null>(null);
   readonly scheduleScreenIds = signal<string[]>([]);
 
+  private readonly defaultExecutionDates = recentExecutionDates();
   readonly executionFilter = signal<ScheduleRunStatus | null>(null);
+  readonly executionModuleFilter = signal('');
+  readonly executionStartDate = signal<Date | null>(this.defaultExecutionDates.start);
+  readonly executionEndDate = signal<Date | null>(this.defaultExecutionDates.end);
+  private appliedExecutionFilters = executionFilters(this.defaultExecutionDates.start, this.defaultExecutionDates.end);
+  readonly invalidExecutionRange = computed(() => {
+    const start = this.executionStartDate();
+    const end = this.executionEndDate();
+    return !start || !end || !(start <= end);
+  });
   readonly executionStatuses: { status: ScheduleRunStatus; label: string }[] = [
     { status: 'PENDING', label: 'Na fila' },
     { status: 'RUNNING', label: 'Executando' },
     { status: 'PASSED', label: 'Aprovadas' },
     { status: 'FAILED', label: 'Reprovadas' },
+    { status: 'CANCELLED', label: 'Canceladas' },
   ];
 
   readonly visibleSchedules = computed(() => {
@@ -75,7 +121,7 @@ export class WorkspaceComponent {
     const showPrevious = this.schedulePeriod() === 'previous';
     const schedules = (this.workspace()?.schedules ?? []).filter(({ runStatus, recurrence, startAt }) => {
       if (runStatus === 'RUNNING') return false;
-      const isPrevious = runStatus === 'PASSED' || runStatus === 'FAILED'
+      const isPrevious = runStatus === 'PASSED' || runStatus === 'FAILED' || runStatus === 'CANCELLED'
         || (!runStatus && recurrence === 'ONCE' && Date.parse(startAt) <= now);
       return showPrevious === isPrevious;
     });
@@ -83,7 +129,7 @@ export class WorkspaceComponent {
   });
 
   readonly executionTotals = computed(() => {
-    const totals = { PENDING: 0, RUNNING: 0, PASSED: 0, FAILED: 0 };
+    const totals = { PENDING: 0, RUNNING: 0, PASSED: 0, FAILED: 0, CANCELLED: 0 };
     for (const schedule of this.workspace()?.schedules ?? []) {
       if (schedule.runStatus) totals[schedule.runStatus]++;
     }
@@ -147,15 +193,33 @@ export class WorkspaceComponent {
 
   readonly caseSelection = signal<{ spec: string | null; tela: string | null } | null>(null);
 
+  applyExecutionFilters(): void {
+    const start = this.executionStartDate();
+    const end = this.executionEndDate();
+    if (!start || !end || this.invalidExecutionRange()) return;
+    this.appliedExecutionFilters = executionFilters(start, end, this.executionModuleFilter());
+    this.refresh();
+  }
+
+  resetExecutionFilters(): void {
+    const { start, end } = recentExecutionDates();
+    this.executionStartDate.set(start);
+    this.executionEndDate.set(end);
+    this.executionModuleFilter.set('');
+    this.executionFilter.set(null);
+    this.applyExecutionFilters();
+  }
+
   clearSpecFilters(): void {
     this.screenModuleFilter.set(null);
     this.specSearch.set('');
     this.availability.set('all');
   }
 
-  readonly recurrenceNames: Record<Recurrence, string> = { ONCE: 'Uma vez', DAILY: 'Diária', WEEKLY: 'Semanal' };
+  readonly recurrenceNames = scheduleRecurrenceNames;
+  readonly recurrences = scheduleRecurrences;
   readonly browserNames = scheduleBrowserNames;
-  readonly browsers: ScheduleBrowser[] = ['CHROME', 'EDGE', 'FIREFOX', 'ELECTRON'];
+  readonly browsers = scheduleBrowsers;
   readonly destinationNames: Record<ReportDestination, string> = {
     EMAIL: 'E-mail', JIRA: 'Publicar no Jira', CONFLUENCE: 'Confluence',
   };
@@ -165,8 +229,8 @@ export class WorkspaceComponent {
   scheduleDate = '';
   devJiraIssue = '';
   qaJiraIssue = '';
-  scheduleRecurrence: Recurrence = 'ONCE';
-  scheduleBrowser: ScheduleBrowser = 'CHROME';
+  scheduleRecurrence = this.executionDefaults.recurrence;
+  scheduleBrowser = this.executionDefaults.browser;
 
   constructor() {
     if (this.section === 'specs') {
@@ -208,7 +272,8 @@ export class WorkspaceComponent {
       this.loadError.set('');
     }
 
-    this.workspaceRequest = this.api.workspace(projectId).pipe(
+    const request = this.immediateRun ? this.api.executions(projectId, this.appliedExecutionFilters) : this.api.workspace(projectId);
+    this.workspaceRequest = request.pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => {
         if (!background) this.loading.set(false);
@@ -216,11 +281,16 @@ export class WorkspaceComponent {
     ).subscribe({
       next: (workspace) => {
         this.workspace.set(workspace);
-        this.executionRefreshFailed.set(false);
+        this.executionRefreshFailed = false;
         this.loadError.set('');
       },
       error: (error: unknown) => {
-        if (background) this.executionRefreshFailed.set(true);
+        if (background) {
+          if (!this.executionRefreshFailed) {
+            this.toast.show('warning', 'Falha ao atualizar as execuções. Os últimos resultados continuam visíveis.');
+          }
+          this.executionRefreshFailed = true;
+        }
         else this.loadError.set(errorMessage(error, 'Falha ao carregar os dados do evologCypress.'));
       },
     });
@@ -232,7 +302,7 @@ export class WorkspaceComponent {
     if (!target) return;
     const date = new Date(this.scheduleDate);
     if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) {
-      this.actionError.set('Informe uma data e hora futuras.');
+      this.toast.show('warning', 'Informe uma data e hora futuras.');
       return;
     }
     const schedule = { ...target, startAt: date.toISOString(), recurrence: this.scheduleRecurrence };
@@ -241,15 +311,14 @@ export class WorkspaceComponent {
       this.resetExecutionTarget();
 
       if (saved.runStatus) {
-        this.success.set('Agendamento registrado para execução.');
+        this.toast.show('success', 'Agendamento registrado para execução.');
       } else if (schedule.recurrence === 'ONCE') {
-        this.snackBar.open(
+        this.toast.show(
+          'info',
           'Agendamento salvo como planejamento. Configure o executor Cypress no backend para colocar novos agendamentos na fila.',
-          'Fechar',
-          { duration: 8000, horizontalPosition: 'end', verticalPosition: 'top' },
         );
       } else {
-        this.success.set('Agendamento registrado como planejamento.');
+        this.toast.show('success', 'Agendamento registrado como planejamento.');
       }
     });
   }
@@ -262,7 +331,7 @@ export class WorkspaceComponent {
       this.resetExecutionTarget();
       this.scheduleEditorOpen.set(false);
       this.executionFilter.set(null);
-      this.success.set('Execução adicionada à fila. Acompanhe o status na lista.');
+      this.toast.show('success', 'Execução adicionada à fila. Acompanhe o status na lista.');
     }, 'Falha ao solicitar a execução. Atualize a lista antes de tentar novamente.');
   }
 
@@ -272,11 +341,11 @@ export class WorkspaceComponent {
     const devJiraUrl = this.jiraUrl(this.devJiraIssue);
     const qaJiraUrl = this.jiraUrl(this.qaJiraIssue);
     if ((this.needsDevJiraLink() || this.devJiraIssue.trim()) && !devJiraUrl) {
-      this.actionError.set('Informe uma chave ou um link válido para o Jira do Dev.');
+      this.toast.show('warning', 'Informe uma chave ou um link válido para o Jira do Dev.');
       return null;
     }
     if (this.qaJiraIssue.trim() && !qaJiraUrl) {
-      this.actionError.set('Informe uma chave ou um link válido para o Jira do QA.');
+      this.toast.show('warning', 'Informe uma chave ou um link válido para o Jira do QA.');
       return null;
     }
     return {
@@ -321,6 +390,7 @@ export class WorkspaceComponent {
   scheduleStatusLabel(schedule: Schedule): string {
     if (schedule.runStatus === 'PENDING') return 'Na fila';
     if (schedule.runStatus === 'PASSED') return 'Aprovada';
+    if (schedule.runStatus === 'CANCELLED') return 'Cancelada';
     if (schedule.runStatus === 'FAILED') return 'Reprovada';
     if (schedule.recurrence === 'ONCE' && Date.parse(schedule.startAt) <= Date.now()) return 'Horário passou sem execução';
     return 'Planejado';
@@ -367,15 +437,16 @@ export class WorkspaceComponent {
       ariaDescribedBy: 'remove-schedule-description',
     }).afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe((confirmed) => {
       if (confirmed === true && !this.saving() && projectId === this.projectId()) {
-        this.mutate(this.api.removeSchedule(projectId, schedule.id), () => this.success.set('Agendamento removido.'));
+        const running = schedule.runStatus === 'RUNNING';
+        const request = running ? this.api.cancelRun(projectId, schedule.id) : this.api.removeSchedule(projectId, schedule.id);
+        this.mutate(request, () => this.toast.show('success', running ? 'Cancelamento solicitado ao agente.' : 'Agendamento cancelado.'),
+          'Não foi possível cancelar. Atualize a lista e tente novamente.');
       }
     });
   }
 
   private mutate<T>(request: Observable<T>, afterSave: (result: T) => void, failure = 'Falha ao salvar a alteração.'): void {
     this.saving.set(true);
-    this.actionError.set('');
-    this.success.set('');
     request.pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.saving.set(false)),
@@ -384,7 +455,7 @@ export class WorkspaceComponent {
         afterSave(result);
         this.refresh();
       },
-      error: (error: unknown) => this.actionError.set(errorMessage(error, failure)),
+      error: (error: unknown) => this.toast.show('error', errorMessage(error, failure)),
     });
   }
 }

@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { errorMessage } from '../../services/hub-api';
 import { HubAuth } from '../../services/hub-auth';
+import { HubToast } from '../../services/hub-toast';
 
 @Component({
   selector: 'hub-login',
@@ -13,6 +14,7 @@ import { HubAuth } from '../../services/hub-auth';
 })
 export class LoginComponent {
   private readonly router = inject(Router);
+  private readonly toast = inject(HubToast);
   private readonly destroy = inject(DestroyRef);
   readonly auth = inject(HubAuth);
 
@@ -49,11 +51,11 @@ export class LoginComponent {
         password.value = '';
         void this.router.navigateByUrl('/');
       },
-      error: (error: unknown) => this.feedback.set(errorMessage(error, 'Não foi possível entrar.')),
+      error: (error: unknown) => this.toast.show('error', errorMessage(error, 'Não foi possível entrar.')),
     });
   }
 
   recoverPassword(): void {
-    this.feedback.set('Recupere sua senha pelo canal corporativo do Evolog.');
+    this.toast.show('info', 'Recupere sua senha pelo canal corporativo do Evolog.');
   }
 }

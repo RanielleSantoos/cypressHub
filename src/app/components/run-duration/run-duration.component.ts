@@ -4,7 +4,7 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { ExecutionListComponent } from '../execution-list/execution-list.component';
 import { ScheduleRunStatus, Workspace } from '../../models/workspace.models';
 
-type RunStatus = Exclude<ScheduleRunStatus, 'PENDING'>;
+type RunStatus = Exclude<ScheduleRunStatus, 'PENDING' | 'CANCELLED'>;
 type ChartRun = { id: string; date: string; status: RunStatus; duration: number | null };
 
 const statusNames: Record<RunStatus, string> = { PASSED: 'Aprovada', FAILED: 'Reprovada', RUNNING: 'Em execução' };
@@ -121,7 +121,7 @@ export class RunDurationComponent {
   readonly selectedId = signal<string | null>(null);
   readonly runs = computed(() => this.workspace().schedules.flatMap((schedule): ChartRun[] => {
     const { runStatus, runStartedAt, runFinishedAt } = schedule;
-    if (!runStatus || runStatus === 'PENDING') return [];
+    if (!runStatus || runStatus === 'PENDING' || runStatus === 'CANCELLED') return [];
 
     const startedAt = Date.parse(runStartedAt ?? '');
     const elapsed = Date.parse(runFinishedAt ?? '') - startedAt;

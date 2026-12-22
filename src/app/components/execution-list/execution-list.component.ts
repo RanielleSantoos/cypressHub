@@ -1,17 +1,23 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatTooltip } from '@angular/material/tooltip';
 import { ReportDeliveryStatus, Schedule, scheduleBrowserNames, ScheduleRunStatus, Workspace } from '../../models/workspace.models';
+import { groupScreens } from '../../shared/utils/screen-groups';
 
 @Component({
   selector: 'hub-execution-list',
-  imports: [DatePipe, MatTooltip, NgTemplateOutlet],
+  imports: [MatButtonModule, DatePipe, MatTooltip, NgTemplateOutlet],
   templateUrl: './execution-list.component.html',
 })
 export class ExecutionListComponent {
+  readonly allowCancel = input(false);
+  readonly saving = input(false);
+  readonly cancel = output<Schedule>();
   readonly workspace = input.required<Workspace>();
   readonly limit = input<number>();
   readonly expandDetails = input(false);
+  readonly showProgress = input(false);
   readonly status = input<ScheduleRunStatus | null>(null);
 
   readonly executions = computed(() => this.workspace().schedules
@@ -19,12 +25,13 @@ export class ExecutionListComponent {
     .filter((schedule) => !this.status() || schedule.runStatus === this.status())
     .sort((first, second) => second.startAt.localeCompare(first.startAt))
     .slice(0, this.limit()));
-  private readonly screenNames = computed(() => new Map(this.workspace().screens.map(({ id, name }) => [id, name])));
-  private readonly testNames = computed(() => new Map(this.workspace().tests.map(({ id, name }) => [id, name])));
+  private readonly screensById = computed(() => new Map(groupScreens(this.workspace().screens)
+    .flatMap((module) => module.screens.map(({ id, name }) => [id, { name, moduleName: module.name }] as const))));
+  private readonly testsById = computed(() => new Map(this.workspace().tests.map((test) => [test.id, test])));
 
   readonly browserNames = scheduleBrowserNames;
   readonly executionStatusNames: Record<ScheduleRunStatus, string> = {
-    PENDING: 'Na fila', RUNNING: 'Executando', PASSED: 'Aprovado', FAILED: 'Reprovado',
+    PENDING: 'Na fila', RUNNING: 'Executando', PASSED: 'Aprovado', FAILED: 'Reprovado', CANCELLED: 'Cancelada',
   };
   readonly deliveryStatusNames: Record<ReportDeliveryStatus, string> = {
     PENDING: 'Na fila', SENDING: 'Processando', SENT: 'Concluído', FAILED: 'Falhou', SKIPPED: 'Não realizado',
@@ -37,14 +44,22 @@ export class ExecutionListComponent {
       : schedule.runError ?? '';
   }
 
-  executionTitle(schedule: Schedule): string {
-    const screenIds = schedule.screenIds?.length ? schedule.screenIds : schedule.screenId ? [schedule.screenId] : [];
-    const screenNames = this.screenNames();
-    if (screenIds.length) {
-      return screenIds.map((id) => screenNames.get(id) ?? 'Tela')
-        .sort((first, second) => first.localeCompare(second, 'pt-BR')).join(', ');
+  executionTarget(schedule: Schedule): { title: string; screens: string; screenCount: number } {
+    const test = schedule.testId ? this.testsById().get(schedule.testId) : undefined;
+    const screenId = schedule.screenId ?? test?.screenId;
+    const screenIds = schedule.screenIds?.length ? schedule.screenIds : screenId ? [screenId] : [];
+    if (!screenIds.length) {
+      return { title: schedule.testId ? test?.name ?? 'Teste' : 'Todos os testes', screens: '', screenCount: 0 };
     }
-    if (schedule.testId) return this.testNames().get(schedule.testId) ?? 'Teste';
-    return 'Todos os testes';
+
+    const screensById = this.screensById();
+    const screens = screenIds.map((id) => screensById.get(id));
+    const moduleNames = new Set(screens.map((screen) => screen?.moduleName ?? 'Módulo não identificado'));
+    return {
+      title: [...moduleNames].sort((first, second) => first.localeCompare(second, 'pt-BR')).join(', '),
+      screenCount: screens.length,
+      screens: screens.map((screen) => screen?.name ?? 'Tela não identificada')
+        .sort((first, second) => first.localeCompare(second, 'pt-BR')).join(', '),
+    };
   }
 }

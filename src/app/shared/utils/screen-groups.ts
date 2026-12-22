@@ -22,7 +22,8 @@ export function groupScreens(screens: Screen[]): ScreenModule[] {
   for (const screen of screens) {
     const folder = screen.sourceDirectory?.split('/')[2];
     const id = folder ? 'folder:' + folder : 'manual';
-    const name = folder ? folder.replace(/^mod(?=[A-Z])/, '') : 'Telas cadastradas';
+    const folderLabel = folder ? menuPart(folder.replace(/^mod(?=[A-Z])/, '')) : 'Telas cadastradas';
+    const name = folderLabel === 'Logistica Reversa' ? 'Logística Reversa' : folderLabel;
     const module = modules.get(id) ?? { id, name, screens: [] };
     module.screens.push(screen);
     modules.set(id, module);

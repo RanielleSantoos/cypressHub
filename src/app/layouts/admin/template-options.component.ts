@@ -3,6 +3,7 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 import { MatMenuModule } from '@angular/material/menu';
 import { RouterLink } from '@angular/router';
 import { HubAuth } from '../../services/hub-auth';
+import { HubToast } from '../../services/hub-toast';
 
 export const menuModes = { push: 'Push', dock: 'Docked', over: 'Over Content', slide: 'Slide' };
 export type MenuMode = keyof typeof menuModes;
@@ -15,6 +16,7 @@ export type MenuMode = keyof typeof menuModes;
 })
 export class TemplateOptionsComponent {
   private readonly document = inject(DOCUMENT);
+  private readonly toast = inject(HubToast);
   readonly auth = inject(HubAuth);
   readonly mode = input.required<MenuMode>();
   readonly modeChange = output<MenuMode>();
@@ -44,8 +46,10 @@ export class TemplateOptionsComponent {
     try {
       await navigator.clipboard.writeText(email);
       this.copyState.set('copied');
+      this.toast.show('success', 'E-mail copiado.');
     } catch {
       this.copyState.set('error');
+      this.toast.show('error', 'Não foi possível copiar o e-mail.');
     }
   }
 

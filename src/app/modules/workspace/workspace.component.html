@@ -4,26 +4,33 @@
       <h2 id="executions-title">{{ section === 'agenda' ? 'Em execução' : 'Execuções dos testes' }}</h2>
       <div class="execution-actions">
         @if (executionFilter()) {
-          <button mat-button type="button" (click)="executionFilter.set(null)">Mostrar todas</button>
+          <button mat-button type="button" (click)="executionFilter.set(null)">Todos os status</button>
         }
         <button mat-stroked-button type="button" aria-label="Atualizar execuções" [disabled]="loading()" (click)="refresh(true)">Atualizar</button>
       </div>
     </div>
-    @if (executionRefreshFailed()) {
-      <p class="notice error-notice refresh-notice" role="status">Falha ao atualizar as execuções. Os últimos resultados continuam visíveis.</p>
+    @if (immediateRun && !data.schedules.length) {
+      <p class="inner-empty" role="status">Nenhuma execução encontrada para os filtros selecionados.</p>
+    } @else {
+      <hub-execution-list [workspace]="data" [allowCancel]="true" [saving]="saving()" (cancel)="removeSchedule($event)"
+        [showProgress]="immediateRun" [status]="immediateRun ? executionFilter() : 'RUNNING'" />
     }
-    <hub-execution-list [workspace]="data" [status]="section === 'agenda' ? 'RUNNING' : executionFilter()" />
   </section>
 </ng-template>
 
 <ng-template #removeScheduleDialog let-schedule>
-  <h2 mat-dialog-title>Remover agendamento?</h2>
+  @let running = schedule.runStatus === 'RUNNING';
+  <h2 mat-dialog-title>{{ running ? 'Cancelar execução?' : 'Cancelar agendamento?' }}</h2>
   <mat-dialog-content id="remove-schedule-description">
-    <p>{{ scheduleScreens(schedule) || scheduleLabel(schedule) }} · {{ schedule.startAt | date:'dd/MM/yyyy HH:mm' }}</p>
+    @if (running) {
+      <p>O agente interromperá os testes na próxima comunicação com o Hub. A execução ficará no histórico.</p>
+    } @else {
+      <p>O agendamento será removido da agenda.</p>
+    }
   </mat-dialog-content>
-  <mat-dialog-actions>
-    <button mat-button type="button" mat-dialog-close>Cancelar</button>
-    <button mat-flat-button type="button" class="danger-action" [mat-dialog-close]="true">Remover agendamento</button>
+  <mat-dialog-actions align="end">
+    <button mat-stroked-button type="button" mat-dialog-close>Voltar</button>
+    <button mat-stroked-button type="button" class="danger-action" [mat-dialog-close]="true">{{ running ? 'Cancelar execução' : 'Cancelar agendamento' }}</button>
   </mat-dialog-actions>
 </ng-template>
 
@@ -61,12 +68,6 @@
     <button mat-stroked-button type="button" (click)="projectError() ? loadProject() : refresh()">Tentar novamente</button>
   </section>
 } @else if (workspace(); as data) {
-  @if (actionError()) {
-    <p class="notice error-notice" role="alert">{{ actionError() }}</p>
-  }
-  @if (success()) {
-    <p class="notice success-notice" role="status">{{ success() }}</p>
-  }
 
   <ng-template #executionEditor>
     <section id="schedule-editor" class="panel workspace-panel schedule-editor" aria-labelledby="new-schedule-title" [hidden]="!scheduleEditorOpen()">
@@ -130,9 +131,9 @@
               <label class="field">
                 <span>Frequência</span>
                 <select name="recurrence" [(ngModel)]="scheduleRecurrence" [disabled]="saving()">
-                  <option value="ONCE">Uma vez</option>
-                  <option value="DAILY">Diária</option>
-                  <option value="WEEKLY">Semanal</option>
+                  @for (recurrence of recurrences; track recurrence) {
+                    <option [ngValue]="recurrence">{{ recurrenceNames[recurrence] }}</option>
+                  }
                 </select>
               </label>
             }
@@ -217,6 +218,37 @@
           <ng-container [ngTemplateOutlet]="executionEditor" />
         </div>
       }
+      <form class="panel execution-filters" aria-label="Filtros das execuções" (ngSubmit)="applyExecutionFilters()">
+        <label class="field execution-module-filter">
+          <span>Módulo</span>
+          <select name="executionModule" [ngModel]="executionModuleFilter()" (ngModelChange)="executionModuleFilter.set($event)">
+            <option value="">Todos os módulos</option>
+            @for (module of specModules(); track module.id) {
+              <option [value]="module.id">{{ module.name }}</option>
+            }
+          </select>
+        </label>
+        <mat-form-field class="execution-date-filter" appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Data de execução</mat-label>
+          <mat-date-range-input [rangePicker]="periodPicker">
+            <input matStartDate name="executionStart" placeholder="Data inicial" aria-label="Data inicial de execução"
+              [ngModel]="executionStartDate()" (ngModelChange)="executionStartDate.set($event)"
+              [attr.aria-describedby]="invalidExecutionRange() ? 'execution-range-error' : null">
+            <input matEndDate name="executionEnd" placeholder="Data final" aria-label="Data final de execução"
+              [ngModel]="executionEndDate()" (ngModelChange)="executionEndDate.set($event)"
+              [attr.aria-describedby]="invalidExecutionRange() ? 'execution-range-error' : null">
+          </mat-date-range-input>
+          <mat-datepicker-toggle matIconSuffix [for]="periodPicker" aria-label="Abrir calendário do período"></mat-datepicker-toggle>
+          <mat-date-range-picker #periodPicker panelClass="execution-range-calendar"></mat-date-range-picker>
+        </mat-form-field>
+        <div class="execution-filter-actions">
+          <button mat-flat-button type="submit" [disabled]="loading() || invalidExecutionRange()">Filtrar</button>
+          <button mat-stroked-button type="button" (click)="resetExecutionFilters()" [disabled]="loading()">Limpar Filtros</button>
+        </div>
+      </form>
+      @if (invalidExecutionRange()) {
+        <p id="execution-range-error" class="notice error-notice" role="alert">Informe as duas datas na ordem inicial e final.</p>
+      }
       @let totals = executionTotals();
       <div class="overview-cards" role="group" aria-label="Filtrar execuções por status">
         @for (item of executionStatuses; track item.status) {
@@ -266,7 +298,7 @@
                   </div>
                   @if (!schedule.runStatus || schedule.runStatus === 'PENDING') {
                     <button mat-button type="button" class="danger-action" [disabled]="saving() || loading()"
-                      aria-haspopup="dialog" (click)="removeSchedule(schedule)" [attr.aria-label]="'Remover agendamento de ' + scheduleLabel(schedule)">Remover</button>
+                      aria-haspopup="dialog" (click)="removeSchedule(schedule)" [attr.aria-label]="'Cancelar agendamento de ' + scheduleLabel(schedule)">Cancelar agendamento</button>
                   }
                 </li>
               } @empty {

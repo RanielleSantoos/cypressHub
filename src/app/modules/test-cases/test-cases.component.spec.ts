@@ -63,6 +63,42 @@ describe('Casos de teste em Specs', () => {
     http.verify();
   });
 
+  it('separa os describes e mostra as colunas de ordenação por grid', async () => {
+    const { harness, http, view } = await setup('/specs?spec=1');
+    const suite = 'Tela Cargas › Validação GRID';
+    http.expectOne(req => req.url.endsWith('/cypress/cases')).flush([
+      { name: 'Filtro Usuário', suite: 'Tela Cargas › Filtros', line: 10, dynamic: false },
+      { name: 'Alinhamento das colunas', suite, line: 20, dynamic: false },
+      { name: 'Ordenação crescente e decrescente - Carga', suite, line: 30, dynamic: false },
+      { name: 'Ordenação crescente e decrescente - Shipment', suite, line: 30, dynamic: false },
+      { name: 'Ordenação crescente e decrescente - Razão Social - Emissor', suite, line: 30, dynamic: false },
+      { name: 'Ordenação das colunas - planejamento - Planta', suite, line: 40, dynamic: false },
+      { name: 'Ordenação das colunas - resumo - Planta', suite, line: 40, dynamic: false },
+      { name: 'Título dinâmico', suite: '', line: 55, dynamic: true },
+    ]);
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const groups = view.querySelectorAll<HTMLDetailsElement>('.case-group');
+    expect(groups).toHaveLength(3);
+    expect(groups[1].querySelector('summary')?.textContent).toContain('Validação GRID');
+    expect(groups[1].querySelector('summary')?.textContent).toContain('6 casos');
+    expect(Array.from(groups[1].querySelectorAll('caption'), el => el.textContent?.trim()))
+      .toEqual(['Ordenação', 'Ordenação · planejamento', 'Ordenação · resumo']);
+    expect(Array.from(groups[1].querySelectorAll('tbody th'), el => el.textContent?.trim()))
+      .toEqual(['Alinhamento das colunas', 'Carga', 'Shipment', 'Razão Social - Emissor', 'Planta', 'Planta']);
+    expect(groups[2].textContent).toContain('Sem grupo');
+    expect(groups[2].querySelector('tbody .state-tag')?.textContent).toContain('Dinâmico');
+    groups[1].open = false;
+    const input = view.querySelector('input')!;
+    input.value = 'shipment';
+    input.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    expect(view.querySelectorAll('.case-group[open]')).toHaveLength(1);
+    expect(view.querySelector('tbody')?.textContent).toContain('Shipment');
+    expect(view.querySelector('.case-summary')?.textContent).toContain('1 de 8 casos');
+    http.verify();
+  });
+
   it('mantém links antigos e informa quando não há arquivo', async () => {
     const { http, view } = await setup('/testes?tela=routes');
     expect(TestBed.inject(Router).url).toBe('/specs?tela=routes');

@@ -4,7 +4,24 @@ import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { Workspace } from '../../models/workspace.models';
-import { errorMessage, HubApi } from '../../services/hub-api';
+import { errorMessage, HubApi, SpecCase } from '../../services/hub-api';
+
+interface CaseBlock {
+  title: string;
+  rows: SpecCase[];
+}
+
+function caseBlock(name: string) {
+  const match = /^Ordenação(?: crescente e decrescente| das colunas)?\s+[-–]\s+(.+)$/i.exec(name);
+  if (!match) return { title: '', name };
+  const column = match[1].trim();
+  // IDs de grid como "planejamento-resumo" precedem o nome da coluna.
+  // Preserve nomes compostos como "Razão Social - Emissor".
+  const grid = /^([a-z][a-z0-9_-]*) - (.+)$/.exec(column);
+  return grid
+    ? { title: 'Ordenação · ' + grid[1], name: grid[2] }
+    : { title: 'Ordenação', name: column };
+}
 
 @Component({
   selector: 'hub-test-cases',
@@ -37,6 +54,24 @@ export class TestCasesComponent {
     defaultValue: [],
   });
   readonly failure = computed(() => errorMessage(this.cases.error(), 'Não foi possível consultar os casos da spec.'));
+  readonly groups = computed(() => {
+    const suites = new Map<string, Map<string, CaseBlock>>();
+    for (const item of this.visibleCases()) {
+      const blocks = suites.get(item.suite) ?? new Map<string, CaseBlock>();
+      suites.set(item.suite, blocks);
+      const { title, name } = caseBlock(item.name);
+      const block = blocks.get(title) ?? { title, rows: [] };
+      block.rows.push({ ...item, name });
+      blocks.set(title, block);
+    }
+    return Array.from(suites, ([suite, blocks]) => {
+      const path = suite.split(' › ');
+      const title = path.pop() || 'Sem grupo';
+      const sections = Array.from(blocks.values());
+      return { suite, title, parent: path.join(' › '), sections,
+        count: sections.reduce((total, section) => total + section.rows.length, 0) };
+    });
+  });
   readonly visibleCases = computed(() => {
     const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     const query = normalize(this.search().trim());

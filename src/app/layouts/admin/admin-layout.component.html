@@ -51,9 +51,6 @@
           <button class="theme-toggle" type="button" (click)="logout()" [disabled]="signingOut()">
             {{ signingOut() ? 'Saindo…' : 'Sair' }}
           </button>
-          @if (logoutError()) {
-            <p role="alert">{{ logoutError() }}</p>
-          }
         } @else {
           <a routerLink="/login" [attr.title]="sidebarDocked() ? 'Login' : null">
             <span class="nav-icon login-icon" aria-hidden="true"></span>

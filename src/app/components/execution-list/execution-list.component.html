@@ -11,20 +11,53 @@
 
 <ul class="record-list execution-list">
   @for (execution of executions(); track execution.id) {
+    @let target = executionTarget(execution);
+    @let runInProgress = showProgress() && execution.runStatus === 'RUNNING';
+    @let canCancel = allowCancel() && (execution.runStatus === 'RUNNING' || execution.runStatus === 'PENDING');
     <li class="execution-row">
       <details class="execution-details" [open]="expandDetails()">
         <summary>
           <span class="execution-chevron" aria-hidden="true"></span>
           <span class="execution-heading">
-            <strong class="execution-title">{{ executionTitle(execution) }}</strong>
-            <span aria-live="polite">
+            <strong class="execution-title">{{ target.title }}</strong>
+            <span class="execution-heading-status" aria-live="polite">
               <ng-container [ngTemplateOutlet]="statusBadge" [ngTemplateOutletContext]="{
                 status: execution.runStatus,
                 label: executionStatusNames[execution.runStatus],
                 error: executionError(execution)
               }" />
             </span>
-            <time [attr.datetime]="execution.runStartedAt ?? execution.startAt">{{ (execution.runStartedAt ?? execution.startAt) | date:'dd/MM/yyyy HH:mm' }}</time>
+            @if (target.screenCount || runInProgress || canCancel) {
+              <span class="execution-secondary">
+                @if (target.screenCount) {
+                  <span class="execution-screens">
+                    <button type="button" [attr.aria-expanded]="!screens.hidden"
+                      (click)="screens.hidden = !screens.hidden">
+                      <span class="execution-chevron" aria-hidden="true"></span>
+                      {{ target.screenCount }} {{ target.screenCount === 1 ? 'tela selecionada' : 'telas selecionadas' }}
+                    </button>
+                    <span #screens class="execution-screen-names" hidden>{{ target.screens }}</span>
+                  </span>
+                }
+                @if (runInProgress) {
+                  <span class="execution-progress">
+                    <progress max="100" [attr.value]="execution.runProgress ?? null"
+                      [attr.aria-label]="'Progresso de ' + target.title"></progress>
+                    @if (execution.runProgress != null) {
+                      <strong>{{ execution.runProgress }}%</strong>
+                    } @else {
+                      <span>Sem percentual</span>
+                    }
+                  </span>
+                }
+                @if (canCancel) {
+                  <button mat-stroked-button type="button" class="danger-action execution-cancel" aria-haspopup="dialog" [disabled]="saving()"
+                    (click)="$event.preventDefault(); $event.stopPropagation(); cancel.emit(execution)">
+                    {{ execution.runStatus === 'RUNNING' ? 'Cancelar execução' : 'Cancelar agendamento' }}
+                  </button>
+                }
+              </span>
+            }
             @if (execution.runSummary; as summary) {
               <span class="execution-totals" aria-label="Resultado dos testes">
                 <span class="execution-total-passed">Aprovados <strong>{{ summary.passed }}</strong></span>
@@ -124,22 +157,30 @@
             @if (summary.failures?.length || summary.notRunTests?.length) {
               <div class="execution-scenarios">
                 @if (summary.failures?.length) {
-                  <div>
-                    <h4>Cenários reprovados</h4>
-                    <ul class="execution-cases">
+                  <details class="execution-failures">
+                    <summary>
+                      Cenários reprovados
+                      <span class="scenario-count">{{ summary.failures?.length }}</span>
+                      <span class="execution-chevron" aria-hidden="true"></span>
+                    </summary>
+                    <ol class="execution-cases" tabindex="0" aria-label="Cenários reprovados">
                       @for (failure of summary.failures; track $index) {
                         <li>{{ failure.name }}</li>
                       }
-                    </ul>
-                  </div>
+                    </ol>
+                  </details>
                 }
                 @if (summary.notRunTests?.length) {
-                  <div>
-                    <h4>Cenários não executados</h4>
-                    <ul class="execution-cases">
+                  <details>
+                    <summary>
+                      Cenários não executados
+                      <span class="scenario-count">{{ summary.notRunTests?.length }}</span>
+                      <span class="execution-chevron" aria-hidden="true"></span>
+                    </summary>
+                    <ol class="execution-cases" tabindex="0" aria-label="Cenários não executados">
                       @for (test of summary.notRunTests; track $index) { <li>{{ test }}</li> }
-                    </ul>
-                  </div>
+                    </ol>
+                  </details>
                 }
               </div>
             }
