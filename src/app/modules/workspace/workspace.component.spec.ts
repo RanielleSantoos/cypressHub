@@ -345,6 +345,10 @@ describe('Exploração de specs e agendamentos', () => {
       .find((label) => label.textContent?.includes('Cargas'))!;
     screen.querySelector('input')!.click();
     view.querySelector<HTMLButtonElement>('button[data-status="FAILED"]')!.click();
+    expect(form.querySelector('[name="executionWorkers"]')).toBeNull();
+    form.querySelector<HTMLInputElement>('input[name="parallelExecution"]')!.click();
+    fixture.detectChanges();
+    expect(form.querySelector('[name="executionWorkers"]')).not.toBeNull();
     await fixture.whenStable();
     const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     expect(submit.disabled).toBe(false);
@@ -353,7 +357,7 @@ describe('Exploração de specs e agendamentos', () => {
     expect(submit.disabled).toBe(true);
 
     const request = http.expectOne({ method: 'POST', url: apiUrl + '/cypress/runs' });
-    expect(request.request.body).toEqual({ screenIds: ['loads'], browser: 'CHROME', reportDestinations: [] });
+    expect(request.request.body).toEqual({ screenIds: ['loads'], browser: 'CHROME', reportDestinations: [], workers: 2 });
     http.expectNone(workspaceUrl + '/schedules');
     const run: Schedule = {
       id: 'run', startAt: new Date().toISOString(), recurrence: 'ONCE', browser: 'CHROME',
@@ -363,7 +367,8 @@ describe('Exploração de specs e agendamentos', () => {
     expectWorkspace(http, 'execucoes').flush({ screens, tests: [], schedules: [run] });
     fixture.detectChanges();
     expect(view.querySelector('#schedule-editor')).toBeNull();
-    expect(view.querySelector('.success-notice')?.textContent).toContain('Execução adicionada à fila');
+    const overlay = TestBed.inject(OverlayContainer).getContainerElement();
+    expect(overlay.querySelector('mat-snack-bar-container')?.textContent).toContain('Execução adicionada à fila');
     expect(view.querySelector('.execution-row [data-status="PENDING"]')).not.toBeNull();
     http.verify();
   });
@@ -486,7 +491,7 @@ describe('Exploração de specs e agendamentos', () => {
     http.verify();
   });
 
-  it('permite combinar telas de menus do mesmo módulo no mesmo registro', () => {
+  it('permite combinar telas de menus do mesmo módulo em um agendamento paralelo', async () => {
     const { fixture, http } = setup('agenda');
     const view: HTMLElement = fixture.nativeElement;
     const component = fixture.componentInstance;
@@ -502,10 +507,18 @@ describe('Exploração de specs e agendamentos', () => {
     expect(view.querySelector('.screen-choice-list .screen-choice')?.textContent).toContain('Rotas');
     view.querySelector<HTMLInputElement>('.screen-choice-list input')!.click();
     component.scheduleDate = new Date(Date.now() + 3600000).toISOString();
+    await fixture.whenStable();
+    view.querySelector<HTMLInputElement>('input[name="parallelExecution"]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const workers = view.querySelector<HTMLSelectElement>('select[name="executionWorkers"]')!;
+    workers.selectedIndex = 1;
+    workers.dispatchEvent(new Event('change'));
     component.createSchedule();
 
     const request = http.expectOne({ method: 'POST', url: workspaceUrl + '/schedules' });
     expect(request.request.body.screenIds).toEqual(['loads', 'routes']);
+    expect(request.request.body.workers).toBe(3);
     expect(request.request.body.browser).toBe('CHROME');
     expect(request.request.body.reportDestinations).toEqual([]);
     request.flush({});

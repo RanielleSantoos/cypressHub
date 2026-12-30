@@ -38,6 +38,7 @@ export type ReportDestination = 'EMAIL' | 'JIRA' | 'CONFLUENCE';
 
 interface SchedulePreferences {
   browser: ScheduleBrowser;
+  workers?: number;
   reportDestinations: ReportDestination[];
 }
 

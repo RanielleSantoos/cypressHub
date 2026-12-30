@@ -146,6 +146,29 @@
               </select>
             </label>
           </div>
+          <div>
+            <label class="screen-choice">
+              <input type="checkbox" name="parallelExecution" [(ngModel)]="parallelExecution" [disabled]="saving()">
+              <span>Executar em paralelo</span>
+            </label>
+            @if (parallelExecution) {
+              <label class="field">
+                <span>Execuções simultâneas</span>
+                <select name="executionWorkers" [(ngModel)]="executionWorkers" [disabled]="saving()" aria-describedby="parallel-execution-hint">
+                  @for (workers of workerOptions; track workers) {
+                    <option [ngValue]="workers">{{ workers }}</option>
+                  }
+                </select>
+              </label>
+              <p id="parallel-execution-hint" class="field-note" aria-live="polite">
+                @if (scheduleScreenIds().length && selectedSpecCount() < 2) {
+                  Selecione telas com pelo menos dois arquivos de teste disponíveis para executar em paralelo.
+                } @else {
+                  Cada navegador executa um arquivo de teste por vez.
+                }
+              </p>
+            }
+          </div>
           @if (!immediateRun) {
             <p class="field-note">A frequência Uma vez entra na fila quando o executor Cypress está configurado. As opções diária e semanal registram o planejamento.</p>
           }
@@ -284,7 +307,7 @@
                     </div>
                     @if (scheduleScreens(schedule); as screens) { <p>{{ screens }}</p> }
                     <p><time [attr.datetime]="schedule.startAt">{{ schedule.startAt | date:'dd/MM/yyyy HH:mm' }}</time> · {{ recurrenceNames[schedule.recurrence] }}</p>
-                    <p>{{ browserNames[schedule.browser] || browserNames.CHROME }} · {{ scheduleDestinations(schedule) }}</p>
+                    <p>{{ browserNames[schedule.browser] || browserNames.CHROME }} · {{ scheduleDestinations(schedule) }} @if ((schedule.workers ?? 1) > 1) { · Até {{ schedule.workers }} em paralelo }</p>
                     @if (schedule.reportJiraUrl || schedule.reportQaJiraUrl) {
                       <div class="schedule-task-links">
                         @if (schedule.reportJiraUrl; as url) {

@@ -73,6 +73,10 @@
             <div>
               <dt>Navegador</dt>
               <dd>{{ browserNames[execution.browser] || browserNames.CHROME }}</dd>
+              @if ((execution.workers ?? 1) > 1) {
+                <dt>Execuções simultâneas</dt>
+                <dd>Até {{ execution.workers }}</dd>
+              }
             </div>
             @if (execution.runEnvironment; as environment) {
               <div><dt>Ambiente</dt><dd>{{ environment.toUpperCase() }}</dd></div>

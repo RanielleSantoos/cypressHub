@@ -96,6 +96,12 @@ export class WorkspaceComponent {
   readonly scheduleModuleId = signal<string | null>(null);
   readonly scheduleMenu = signal<string | null>(null);
   readonly scheduleScreenIds = signal<string[]>([]);
+  readonly selectedSpecCount = computed(() => {
+    const screenIds = new Set(this.scheduleScreenIds());
+    const specs = (this.workspace()?.tests ?? []).filter(({ screenId, specAvailable, specPath }) =>
+      screenId && screenIds.has(screenId) && specAvailable && specPath);
+    return new Set(specs.map(({ specPath }) => specPath)).size;
+  });
 
   private readonly defaultExecutionDates = recentExecutionDates();
   readonly executionFilter = signal<ScheduleRunStatus | null>(null);
@@ -231,6 +237,9 @@ export class WorkspaceComponent {
   qaJiraIssue = '';
   scheduleRecurrence = this.executionDefaults.recurrence;
   scheduleBrowser = this.executionDefaults.browser;
+  parallelExecution = false;
+  executionWorkers = 2;
+  readonly workerOptions = [2, 3, 4];
 
   constructor() {
     if (this.section === 'specs') {
@@ -351,6 +360,7 @@ export class WorkspaceComponent {
     return {
       screenIds,
       browser: this.scheduleBrowser, reportDestinations: this.selectedDestinations(),
+      ...(this.parallelExecution && { workers: this.executionWorkers }),
       ...(devJiraUrl && { reportJiraUrl: devJiraUrl }),
       ...(qaJiraUrl && { reportQaJiraUrl: qaJiraUrl }),
     };
@@ -359,6 +369,8 @@ export class WorkspaceComponent {
   private resetExecutionTarget(): void {
     this.devJiraIssue = '';
     this.qaJiraIssue = '';
+    this.parallelExecution = false;
+    this.executionWorkers = 2;
     this.scheduleScreenIds.set([]);
     this.selectedDestinations.set([]);
   }
